@@ -566,7 +566,11 @@ code {
 .np-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+}
+.np-controls .btn {
+  padding: 7px 11px;
+  font-size: 0.82rem;
 }
 
 /* Section Headers & VOD Grids */
@@ -611,10 +615,38 @@ code {
 .poster-box {
   position: relative;
   aspect-ratio: 2 / 3;
-  background: linear-gradient(145deg, #161c2c, #0c0f18);
+  background: radial-gradient(circle at 30% 20%, #242d44 0%, #111625 60%, #090c14 100%);
+  overflow: hidden;
+}
+.poster-fallback {
+  position: absolute;
+  inset: 0;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.poster-fallback-icon {
+  font-size: 1.6rem;
+  opacity: 0.7;
+}
+.poster-fallback-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  opacity: 0.86;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .poster-box img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -622,6 +654,7 @@ code {
 }
 .poster-year {
   position: absolute;
+  z-index: 2;
   top: 8px;
   left: 8px;
   font-size: 0.72rem;
@@ -633,6 +666,7 @@ code {
 }
 .poster-play {
   position: absolute;
+  z-index: 3;
   inset: 0;
   background: rgba(8, 10, 15, 0.45);
   display: grid;
@@ -743,8 +777,9 @@ code {
   justify-content: space-between;
   gap: 10px;
 }
+.plugin-top > div { min-width: 0; }
 .plugin-name { font-weight: 700; font-size: 0.96rem; }
-.plugin-addr { font-size: 0.76rem; color: var(--muted); font-family: ui-monospace, monospace; word-break: break-all; }
+.plugin-addr { font-size: 0.76rem; color: var(--muted); font-family: ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plugin-desc { font-size: 0.84rem; color: var(--muted); line-height: 1.45; margin: 0; }
 .plugin-foot {
   display: flex;

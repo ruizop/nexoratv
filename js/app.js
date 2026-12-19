@@ -301,7 +301,11 @@ function renderVodGrid(kind, items) {
       return `
         <button type="button" class="media-card" data-vod-id="${escapeAttr(item.id)}" data-vod-kind="${kind}">
           <div class="poster-box">
-            <img src="${escapeAttr(enhanced)}" alt="${escapeAttr(item.title)}" loading="lazy" onerror="if(this.src!=='${escapeAttr(item.poster)}'){this.src='${escapeAttr(item.poster)}';}" />
+            <div class="poster-fallback" aria-hidden="true">
+              <span class="poster-fallback-icon">🎬</span>
+              <span class="poster-fallback-title">${escapeHtml(item.title)}</span>
+            </div>
+            <img src="${escapeAttr(enhanced)}" alt="${escapeAttr(item.title)}" loading="lazy" onerror="if(this.dataset.tried!=='1'&&this.src!=='${escapeAttr(item.poster)}'){this.dataset.tried='1';this.src='${escapeAttr(item.poster)}';}else{this.style.display='none';}" />
             ${item.year ? `<span class="poster-year">${escapeHtml(item.year)}</span>` : ''}
             <div class="poster-play"><span>▶</span></div>
           </div>
