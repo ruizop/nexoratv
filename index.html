@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="es" data-mode="dark" data-theme="cyan">
+<html lang="es" data-theme="crimson">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0e14" />
-  <title>nexoratv — Reproductor IPTV, Listas M3U y Películas</title>
+  <meta name="theme-color" content="#080a0f" />
+  <title>nexoratv — TV en Vivo, Películas y Series</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
   <link rel="stylesheet" href="css/styles.css" />
@@ -12,9 +12,9 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Left Navigation Sidebar (IPTVnator clean layout) -->
+    <!-- Left Navigation Rail (Modern Dark Cinema TV Box style) -->
     <aside class="sidebar" aria-label="Menú principal">
-      <div class="brand" tabindex="0" role="button" id="brandHomeBtn" aria-label="nexoratv">
+      <div class="brand" tabindex="0" role="button" id="brandHomeBtn" aria-label="nexoratv Inicio">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 28 28" fill="none">
             <rect x="2" y="5" width="24" height="15" rx="3.5" stroke="currentColor" stroke-width="2.3"/>
@@ -30,10 +30,6 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 18v3"/><circle cx="7" cy="9" r="1.2" fill="currentColor" stroke="none"/></svg>
           <span>TV en Vivo</span>
         </button>
-        <button class="nav-item" data-view="playlists" role="tab" aria-selected="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="3"/></svg>
-          <span>Mis Listas</span>
-        </button>
         <button class="nav-item" data-view="movies" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M17 9h4M3 15h4M17 15h4"/></svg>
           <span>Películas</span>
@@ -42,86 +38,87 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><polygon points="10,9.5 15.5,12 10,14.5" fill="currentColor" stroke="none"/><path d="M7 3h10"/></svg>
           <span>Series</span>
         </button>
+        <button class="nav-item" data-view="kids" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.4 6 .8-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.4 9.2l6-.8z"/></svg>
+          <span>Animación</span>
+        </button>
         <button class="nav-item" data-view="favorites" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5l-1.4-1.3C5.4 14.5 2 11.4 2 7.6 2 4.5 4.4 2.5 7.3 2.5c1.7 0 3.4.8 4.7 2.2 1.3-1.4 3-2.2 4.7-2.2 2.9 0 5.3 2 5.3 5.1 0 3.8-3.4 6.9-8.6 11.6z"/></svg>
-          <span>Favoritos</span>
+          <span>Mi Lista</span>
         </button>
-        <button class="nav-item" data-view="settings" role="tab" aria-selected="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Ajustes</span>
+        <button class="nav-item" data-view="sources" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="3"/></svg>
+          <span>Listas</span>
+          <span class="nav-badge" id="activeListsNavBadge">1</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
-        <button id="openAddPlaylistSideBtn" class="btn btn-primary full-w" type="button">+ Agregar lista</button>
-        <div class="sidebar-subrow">
-          <div class="theme-dots" aria-label="Color de acento">
-            <button class="dot dot-cyan active" data-theme-pick="cyan" title="Nexora Cyan"></button>
-            <button class="dot dot-crimson" data-theme-pick="crimson" title="Rojo Cine"></button>
-            <button class="dot dot-emerald" data-theme-pick="emerald" title="Esmeralda"></button>
-            <button class="dot dot-amber" data-theme-pick="amber" title="Ámbar"></button>
-          </div>
-          <button id="modeToggleBtn" class="icon-pill" type="button" title="Cambiar modo oscuro / claro">🌙</button>
+        <div class="theme-dots" aria-label="Color del tema">
+          <button class="dot dot-crimson active" data-theme-pick="crimson" title="Rojo Cine"></button>
+          <button class="dot dot-cyan" data-theme-pick="cyan" title="Nexora Cyan"></button>
+          <button class="dot dot-emerald" data-theme-pick="emerald" title="Esmeralda"></button>
+          <button class="dot dot-amber" data-theme-pick="amber" title="Ámbar"></button>
         </div>
+        <div class="remote-hint" title="Usa flechas, Enter, Ctrl+K y Escape">Modo TV · Teclado OK</div>
       </div>
     </aside>
 
     <!-- Main Workspace -->
     <div class="main-area">
-      <!-- Topbar -->
+      <!-- Top Bar -->
       <header class="topbar">
         <div class="search-wrap">
           <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="globalSearch" type="search" placeholder="Buscar canal, grupo o película... (Ctrl+K)" autocomplete="off" />
+          <input id="globalSearch" type="search" placeholder="Buscar canal, película o serie... (Ctrl+K)" autocomplete="off" />
           <button id="clearSearchBtn" class="icon-btn hidden" type="button" aria-label="Limpiar búsqueda">✕</button>
         </div>
-
         <div class="topbar-actions">
-          <button id="openPaletteBtn" class="btn btn-soft desktop-only" type="button" title="Búsqueda rápida (Ctrl+K)">⌘K Buscar</button>
-          <button id="openAddPlaylistTopBtn" class="btn btn-primary" type="button">+ Agregar lista</button>
+          <button id="saveStateTopBtn" class="btn btn-save" type="button" title="Guardar listas y canales actuales en este dispositivo">💾 Guardar</button>
+          <button id="quickAddM3uBtn" class="btn btn-soft" type="button">+ Lista M3U</button>
           <div class="clock" id="liveClock">--:--</div>
         </div>
       </header>
 
-      <!-- Toast -->
+      <!-- Toast Notifications -->
       <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-      <!-- VIEW 1: TV EN VIVO (Estilo IPTVnator: Lista Guardada + Pestañas Todos/Grupos/Favoritos + Reproductor) -->
+      <!-- VIEW: LIVE TV (Modern Split + Space-Saving Smart Category Filters) -->
       <main id="view-live" class="view active">
         <div class="live-layout">
-          <!-- Channel Explorer Column -->
+          <!-- Channel List Column -->
           <section class="channel-pane">
-            <!-- Active Saved Playlist Selector + Save Button -->
-            <div class="playlist-switcher-bar">
-              <select id="activePlaylistSelect" aria-label="Lista de canales activa"></select>
-              <button id="saveCurrentPlaylistBtn" class="btn btn-save" type="button" title="Guardar esta lista y sus canales permanentemente">💾 Guardar</button>
+            <!-- Compact Single-Row Filter Bar (Saves vertical space!) -->
+            <div class="compact-filter-bar">
+              <select id="liveSourceSelect" class="compact-select" aria-label="Filtrar por lista activa"></select>
+              <select id="liveCategorySelect" class="compact-select" aria-label="Filtrar por categoría"></select>
+              <button id="toggleFilterDrawerBtn" class="filter-icon-btn" type="button" title="Filtros rápidos (HD, A-Z, Favoritos)" aria-expanded="false">⚡</button>
             </div>
 
-            <!-- IPTVnator 4-tab Channel Filter Strip -->
-            <div class="subtab-strip" role="tablist" aria-label="Filtro de canales">
-              <button type="button" class="subtab active" data-chtab="all">Todos</button>
-              <button type="button" class="subtab" data-chtab="groups">Grupos</button>
-              <button type="button" class="subtab" data-chtab="favs">Favoritos</button>
-              <button type="button" class="subtab" data-chtab="recents">Recientes</button>
+            <!-- Collapsible Smart Filter Drawer (Hidden by default to save space!) -->
+            <div id="filterDrawer" class="filter-drawer hidden">
+              <div class="drawer-chips">
+                <button type="button" class="mini-chip" id="chipOnlyFavs">♥ Favoritos</button>
+                <button type="button" class="mini-chip" id="chipOnlyHd">HD / 1080p</button>
+                <button type="button" class="mini-chip" id="chipSortAz">Orden A–Z</button>
+                <button type="button" class="mini-chip" id="chipResetFilters">Limpiar</button>
+              </div>
+              <div class="drawer-cats" id="drawerQuickCats"></div>
             </div>
 
-            <!-- Group Filter Row (shown when filtering groups or quick pills) -->
-            <div class="group-bar hidden" id="channelGroupPills"></div>
-
-            <!-- Channel Counter + Quick Refresh / Add Single Channel -->
+            <!-- Compact Status & Quick Actions Row -->
             <div class="channel-count-row">
-              <span id="channelCountText">Cargando canales guardados...</span>
-              <div class="row-mini-actions">
-                <button id="addSingleChannelBtn" class="link-btn" type="button" title="Agregar un canal suelto">+ Canal</button>
-                <button id="refreshActivePlaylistBtn" class="link-btn" type="button" title="Actualizar canales desde la URL">↻ Actualizar</button>
+              <span id="channelCountText">Cargando Chile TV...</span>
+              <div class="mini-actions">
+                <button id="goActivateMoreBtn" class="link-btn" type="button">+ Activar listas</button>
+                <button id="refreshChannelsBtn" class="link-btn" type="button" title="Actualizar listas activas">↻</button>
               </div>
             </div>
 
-            <!-- Scrollable Channel List -->
             <div class="channel-list" id="channelList" role="listbox" aria-label="Canales de TV en vivo"></div>
           </section>
 
-          <!-- Integrated Player Column -->
+          <!-- Integrated Live Player Column -->
           <section class="player-pane">
             <div class="live-player-box" id="livePlayerBox">
               <video id="liveVideo" playsinline controls></video>
@@ -129,27 +126,23 @@
               <div id="liveOverlay" class="player-overlay">
                 <div class="overlay-badge">EN VIVO</div>
                 <h2 id="liveOverlayTitle">Selecciona un canal para empezar</h2>
-                <p id="liveOverlaySub">Tus listas y canales quedan guardados automáticamente en este navegador. Usa ↑ / ↓ para hacer zapping.</p>
-                <div class="overlay-btns">
-                  <button id="playFirstChannelBtn" class="btn btn-primary" type="button">▶ Ver primer canal</button>
-                  <button id="goPlaylistsFromOverlayBtn" class="btn btn-soft" type="button">Mis Listas</button>
-                </div>
+                <p id="liveOverlaySub">Chile TV viene activada y guardada. Activa más países o categorías desde Listas cuando quieras.</p>
+                <button id="playFirstChannelBtn" class="btn btn-primary" type="button">▶ Ver primer canal</button>
               </div>
             </div>
 
-            <!-- Now Playing Bar -->
             <div class="now-playing-bar">
               <div class="np-info">
                 <span class="live-dot" id="liveIndicator"></span>
                 <div class="np-text">
-                  <div class="np-title" id="npTitle">nexoratv · Reproductor IPTV</div>
-                  <div class="np-meta" id="npMeta">Listas guardadas localmente · Sin registro</div>
+                  <div class="np-title" id="npTitle">nexoratv · TV en Vivo</div>
+                  <div class="np-meta" id="npMeta">Chile activa y guardada · Sin registro</div>
                 </div>
               </div>
               <div class="np-controls">
                 <button id="prevChannelBtn" class="btn btn-soft" type="button" title="Canal anterior (↑)">◀ Anterior</button>
                 <button id="nextChannelBtn" class="btn btn-soft" type="button" title="Siguiente canal (↓)">Siguiente ▶</button>
-                <button id="favChannelBtn" class="btn btn-soft" type="button" title="Guardar canal en Favoritos">♡ Favorito</button>
+                <button id="favChannelBtn" class="btn btn-soft" type="button" title="Guardar en Mi Lista">♡ Favorito</button>
                 <button id="proxyToggleBtn" class="btn btn-soft" type="button" title="Usar proxy si un canal bloquea CORS">Proxy: Auto</button>
                 <button id="fullscreenLiveBtn" class="btn btn-primary" type="button" title="Pantalla completa (F)">⛶ Pantalla</button>
               </div>
@@ -158,15 +151,67 @@
         </div>
       </main>
 
-      <!-- VIEW 2: MIS LISTAS GUARDADAS (IPTVnator Home / Playlist Manager) -->
-      <main id="view-playlists" class="view">
+      <!-- VIEW: MOVIES -->
+      <main id="view-movies" class="view">
         <div class="section-header">
           <div>
-            <h1 class="section-title">Mis Listas Guardadas</h1>
-            <p class="section-sub">Todas las listas aquí se mantienen guardadas en tu dispositivo (IndexedDB), incluso si cierras el navegador</p>
+            <h1 class="section-title">Películas</h1>
+            <p class="section-sub">Catálogo en vivo con pósters mejorados por Poster Pro</p>
           </div>
           <div class="section-controls">
-            <button id="openAddPlaylistViewBtn" class="btn btn-primary" type="button">+ Agregar nueva lista</button>
+            <select id="moviesSortSelect" class="compact-select" aria-label="Ordenar películas">
+              <option value="default">Más populares</option>
+              <option value="newest">Más recientes</option>
+              <option value="az">A – Z</option>
+            </select>
+            <button id="moviesPosterToggle" class="pill active" type="button">Poster Pro: ON</button>
+            <button id="moviesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
+          </div>
+        </div>
+        <div id="moviesGrid" class="media-grid"></div>
+      </main>
+
+      <!-- VIEW: SERIES -->
+      <main id="view-series" class="view">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Series y TV Clásica</h1>
+            <p class="section-sub">Selecciona una serie para ver sus capítulos y retomar donde quedaste</p>
+          </div>
+          <div class="section-controls">
+            <select id="seriesSortSelect" class="compact-select" aria-label="Ordenar series">
+              <option value="default">Más populares</option>
+              <option value="newest">Más recientes</option>
+              <option value="az">A – Z</option>
+            </select>
+            <button id="seriesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
+          </div>
+        </div>
+        <div id="seriesGrid" class="media-grid"></div>
+      </main>
+
+      <!-- VIEW: KIDS / ANIMATION -->
+      <main id="view-kids" class="view">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Animación y Clásicos</h1>
+            <p class="section-sub">Cortos y películas animadas listas para reproducir con un clic</p>
+          </div>
+          <div class="section-controls">
+            <button id="kidsLoadMore" class="btn btn-soft" type="button">Cargar más</button>
+          </div>
+        </div>
+        <div id="kidsGrid" class="media-grid"></div>
+      </main>
+
+      <!-- VIEW: FAVORITES & CONTINUE WATCHING -->
+      <main id="view-favorites" class="view">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Mi Lista</h1>
+            <p class="section-sub">Tus canales favoritos y títulos guardados en este dispositivo</p>
+          </div>
+          <div class="section-controls">
             <button id="exportBackupBtn" class="btn btn-soft" type="button">⬇ Respaldo .json</button>
             <label class="btn btn-soft file-btn">
               ⬆ Importar respaldo
@@ -175,243 +220,123 @@
           </div>
         </div>
 
-        <div id="savedPlaylistsGrid" class="playlists-grid"></div>
-
-        <div class="section-header compact">
-          <div>
-            <h2 class="sub-heading">Listas públicas listas para guardar en 1 clic</h2>
-            <p class="section-sub">Pulsa <strong>💾 Guardar</strong> en cualquiera para añadirla a tus listas permanentes</p>
-          </div>
-        </div>
-        <div id="publicPlaylistsGrid" class="playlists-grid"></div>
-      </main>
-
-      <!-- VIEW 3: PELÍCULAS (Xtream VOD + Internet Archive + Poster Pro) -->
-      <main id="view-movies" class="view">
-        <div class="section-header">
-          <div>
-            <h1 class="section-title">Películas</h1>
-            <p class="section-sub">Tus películas Xtream + catálogo gratuito de Internet Archive con Poster Pro</p>
-          </div>
-          <div class="section-controls">
-            <button id="moviesPosterToggle" class="pill active" type="button">Poster Pro: ON</button>
-            <button id="moviesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
-          </div>
-        </div>
-        <div id="moviesGrid" class="media-grid"></div>
-      </main>
-
-      <!-- VIEW 4: SERIES -->
-      <main id="view-series" class="view">
-        <div class="section-header">
-          <div>
-            <h1 class="section-title">Series y Clásicos</h1>
-            <p class="section-sub">Selecciona una serie para elegir capítulo y retomar donde quedaste</p>
-          </div>
-          <div class="section-controls">
-            <button id="seriesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
-          </div>
-        </div>
-        <div id="seriesGrid" class="media-grid"></div>
-      </main>
-
-      <!-- VIEW 5: FAVORITOS Y RECIENTES -->
-      <main id="view-favorites" class="view">
-        <div class="section-header">
-          <div>
-            <h1 class="section-title">Favoritos y Recientes</h1>
-            <p class="section-sub">Acceso rápido a tus canales preferidos y películas guardadas</p>
-          </div>
-          <button id="saveFavoritesAsPlaylistBtn" class="btn btn-save" type="button">💾 Guardar Favoritos como Lista</button>
-        </div>
-
         <h2 class="sub-heading">Canales favoritos</h2>
         <div id="favChannelsGrid" class="compact-grid"></div>
 
-        <h2 class="sub-heading">Vistos recientemente</h2>
-        <div id="recentChannelsGrid" class="compact-grid"></div>
-
-        <h2 class="sub-heading">Películas y Series guardadas</h2>
+        <h2 class="sub-heading">Continuar viendo / Guardados</h2>
         <div id="favMediaGrid" class="media-grid"></div>
       </main>
 
-      <!-- VIEW 6: AJUSTES -->
-      <main id="view-settings" class="view">
+      <!-- VIEW: LISTAS (Chile activa por defecto + todas las demás con toggle y CONFIRMACIÓN + M3U/Xtream) -->
+      <main id="view-sources" class="view">
         <div class="section-header">
           <div>
-            <h1 class="section-title">Ajustes de nexoratv</h1>
-            <p class="section-sub">Personaliza la reproducción, apariencia y respaldos de tus listas</p>
+            <h1 class="section-title">Listas y Fuentes</h1>
+            <p class="section-sub"><strong>Chile TV</strong> viene activa por defecto. Activa o desactiva las demás listas una por una con confirmación y guárdalas.</p>
+          </div>
+          <div class="section-controls">
+            <button id="saveListsBtn" class="btn btn-save" type="button">💾 Guardar canales</button>
+            <button id="openCustomM3uBtn" class="btn btn-primary" type="button">+ Agregar M3U / Xtream</button>
           </div>
         </div>
 
-        <div class="settings-grid">
-          <form id="settingsForm" class="card stack-form">
-            <h3>Reproducción y Pósters</h3>
-            <label class="field-label">
-              <span>User-Agent personalizado (opcional para listas IPTV)</span>
-              <input id="setUaInput" type="text" placeholder="VLC/3.0.20 LibVLC/3.0.20" />
-            </label>
-            <label class="field-label">
-              <span>Modo de Proxy CORS (cuando corres en Vercel)</span>
-              <select id="setProxyMode">
-                <option value="auto">Automático (solo si falla en directo)</option>
-                <option value="always">Forzado (siempre vía /api/proxy)</option>
-              </select>
-            </label>
-            <label class="field-label">
-              <span>Poster Pro (carátulas con notas IMDb / RT)</span>
-              <select id="setPosterService">
-                <option value="openposterdb">OpenPosterDB (gratis)</option>
-                <option value="rpdb">RatingPosterDB</option>
-                <option value="off">Desactivado</option>
-              </select>
-            </label>
-            <label class="field-label">
-              <span>Clave Poster Pro</span>
-              <input id="setPosterKey" type="text" value="t0-free-rpdb" />
-            </label>
-            <button type="submit" class="btn btn-save">💾 Guardar ajustes</button>
-          </form>
+        <!-- Compact Region Filter for Lists -->
+        <div class="lists-filter-bar">
+          <div class="pill-row" id="listsRegionPills"></div>
+          <span class="muted" id="listsSummaryText">1 lista activa</span>
+        </div>
+
+        <!-- Curated + Custom Lists Grid (with ON/OFF toggle + confirmation) -->
+        <div id="curatedListsGrid" class="plugins-grid"></div>
+
+        <!-- Custom Saved Lists + Own Server / Poster Pro -->
+        <div class="sources-top-grid" style="margin-top:20px">
+          <div class="card">
+            <h3>Mis listas personalizadas (M3U / Archivo / Xtream)</h3>
+            <p class="muted">Agrega tu propia URL M3U, sube un archivo <code>.m3u</code> o conecta una cuenta Xtream Codes.</p>
+            <div class="form-row">
+              <button type="button" id="openAddUrlBtn" class="btn btn-primary">+ Por URL / Texto</button>
+              <label class="btn btn-soft file-btn">
+                📁 Subir .m3u
+                <input id="m3uFileInput" type="file" accept=".m3u,.m3u8,.txt" hidden />
+              </label>
+            </div>
+            <div id="customListsWrap" class="saved-list"></div>
+          </div>
 
           <div class="card">
-            <h3>Atajos de teclado / Control Remoto</h3>
-            <div class="shortcuts-list">
-              <div><kbd>↑</kbd> / <kbd>↓</kbd> <span>Cambiar al canal anterior / siguiente</span></div>
-              <div><kbd>F</kbd> <span>Pantalla completa en el reproductor</span></div>
-              <div><kbd>Ctrl</kbd> + <kbd>K</kbd> <span>Buscador rápido de canales y listas</span></div>
-              <div><kbd>Esc</kbd> <span>Cerrar ventana o reproductor</span></div>
-            </div>
-            <div class="divider"></div>
-            <h3>Respaldo de seguridad</h3>
-            <p class="muted">Exporta tus listas guardadas, canales y favoritos en un archivo <code>.json</code> para restaurarlos en otro dispositivo.</p>
-            <div class="form-row">
-              <button id="exportBackupSettingsBtn" class="btn btn-soft" type="button">⬇ Exportar respaldo</button>
-              <button id="clearRecentsBtn" class="btn btn-soft" type="button">Limpiar recientes</button>
-            </div>
+            <h3>Tu Servidor y Poster Pro</h3>
+            <p class="muted">Ajustes guardados localmente para <code>own-server</code> y carátulas con nota (<code>poster-pro</code>).</p>
+            <form id="ownServerForm" class="stack-form">
+              <div class="form-row">
+                <input id="ownServerUrl" type="url" placeholder="Servidor Jellyfin/Emby/NAS (opcional)" />
+                <input id="ownServerUa" type="text" placeholder="User-Agent (ej. VLC/3.0.20)" />
+              </div>
+              <div class="form-row">
+                <select id="posterProServerSelect" aria-label="Servidor Poster Pro">
+                  <option value="openposterdb">Poster Pro: OpenPosterDB (gratis)</option>
+                  <option value="rpdb">Poster Pro: RatingPosterDB</option>
+                  <option value="off">Poster Pro: Desactivado</option>
+                </select>
+                <input id="posterProKeyInput" type="text" value="t0-free-rpdb" placeholder="Clave Poster Pro" />
+              </div>
+              <button type="submit" class="btn btn-save">💾 Guardar ajustes</button>
+            </form>
           </div>
         </div>
       </main>
     </div>
   </div>
 
-  <!-- MODAL: AGREGAR LISTA (Estilo IPTVnator: URL / Archivo / Texto / Xtream / Públicas) -->
-  <div id="addPlaylistModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addPlTitle">
-    <div class="modal-card medium">
+  <!-- MODAL: CONFIRMACIÓN PARA ACTIVAR / DESACTIVAR LISTAS -->
+  <div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card small">
       <div class="modal-head">
         <div>
-          <span class="modal-badge">Guardar en Mis Listas</span>
-          <h2 id="addPlTitle">Agregar nueva lista</h2>
+          <span class="modal-badge" id="confirmBadge">Confirmación</span>
+          <h2 id="confirmTitle">¿Activar esta lista?</h2>
         </div>
-        <button id="closeAddPlaylistBtn" class="btn btn-soft" type="button">✕</button>
+        <button id="closeConfirmBtn" class="btn btn-soft" type="button">✕</button>
       </div>
-
-      <div class="modal-tabs" role="tablist">
-        <button type="button" class="pill active" data-addtab="url">🔗 Por URL</button>
-        <button type="button" class="pill" data-addtab="file">📁 Archivo .m3u</button>
-        <button type="button" class="pill" data-addtab="text">📋 Pegar texto</button>
-        <button type="button" class="pill" data-addtab="xtream">⚡ Xtream Codes</button>
-        <button type="button" class="pill" data-addtab="public">🌎 Públicas</button>
-      </div>
-
-      <!-- Tab: URL -->
-      <form id="addUrlForm" class="add-tab-panel stack-form" data-panel="url">
-        <label class="field-label">
-          <span>Nombre de la lista</span>
-          <input id="addUrlName" type="text" placeholder="Ej. Chile HD, Deportes, Mi IPTV" required />
-        </label>
-        <label class="field-label">
-          <span>Dirección URL (.m3u / .m3u8)</span>
-          <input id="addUrlHref" type="url" placeholder="https://ejemplo.com/lista.m3u" required />
-        </label>
-        <div class="form-row">
-          <button type="submit" class="btn btn-save">💾 Descargar y Guardar lista</button>
-          <button type="button" id="fillM3uClBtn" class="btn btn-soft">Usar m3u.cl Chile</button>
-        </div>
-      </form>
-
-      <!-- Tab: File -->
-      <form id="addFileForm" class="add-tab-panel stack-form hidden" data-panel="file">
-        <label class="field-label">
-          <span>Nombre de la lista (opcional, toma el nombre del archivo)</span>
-          <input id="addFileName" type="text" placeholder="Ej. Mi archivo IPTV" />
-        </label>
-        <label class="dropzone">
-          <input id="addFileInput" type="file" accept=".m3u,.m3u8,.txt" />
-          <strong>Haz clic para elegir tu archivo .m3u o .m3u8</strong>
-          <span class="muted" id="addFilePickedName">Ningún archivo seleccionado</span>
-        </label>
-        <button type="submit" class="btn btn-save">💾 Guardar archivo en Mis Listas</button>
-      </form>
-
-      <!-- Tab: Text -->
-      <form id="addTextForm" class="add-tab-panel stack-form hidden" data-panel="text">
-        <label class="field-label">
-          <span>Nombre de la lista</span>
-          <input id="addTextName" type="text" placeholder="Ej. Mis canales pegados" required />
-        </label>
-        <label class="field-label">
-          <span>Contenido #EXTM3U (o una URL por línea)</span>
-          <textarea id="addTextRaw" rows="6" placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Chile&quot;,Mi Canal&#10;https://servidor.com/canal.m3u8" required></textarea>
-        </label>
-        <button type="submit" class="btn btn-save">💾 Guardar canales en Mis Listas</button>
-      </form>
-
-      <!-- Tab: Xtream Codes -->
-      <form id="addXtreamForm" class="add-tab-panel stack-form hidden" data-panel="xtream">
-        <label class="field-label">
-          <span>Nombre de la cuenta</span>
-          <input id="xtName" type="text" placeholder="Ej. Mi Servidor Xtream" required />
-        </label>
-        <label class="field-label">
-          <span>URL del servidor</span>
-          <input id="xtServer" type="url" placeholder="http://servidor.ejemplo:8080" required />
-        </label>
-        <div class="form-row">
-          <label class="field-label">
-            <span>Usuario</span>
-            <input id="xtUser" type="text" required />
-          </label>
-          <label class="field-label">
-            <span>Contraseña</span>
-            <input id="xtPass" type="password" required />
-          </label>
-        </div>
-        <button type="submit" class="btn btn-save">💾 Conectar y Guardar Xtream</button>
-      </form>
-
-      <!-- Tab: Public -->
-      <div class="add-tab-panel hidden" data-panel="public">
-        <div id="modalPublicList" class="compact-grid"></div>
+      <p id="confirmBody" class="muted"></p>
+      <div class="form-row" style="margin-top:6px">
+        <button id="cancelConfirmBtn" class="btn btn-soft" type="button">Cancelar</button>
+        <button id="acceptConfirmBtn" class="btn btn-save" type="button">✓ Confirmar</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: AGREGAR UN CANAL SUELTO A LA LISTA ACTUAL -->
-  <div id="addChannelModal" class="modal hidden" role="dialog" aria-modal="true">
+  <!-- MODAL: AGREGAR LISTA M3U / TEXTO / XTREAM -->
+  <div id="quickM3uModal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-card small">
       <div class="modal-head">
-        <h2>Agregar canal a esta lista</h2>
-        <button id="closeAddChannelBtn" class="btn btn-soft" type="button">✕</button>
+        <div>
+          <span class="modal-badge">Guardar en nexoratv</span>
+          <h2>Agregar lista personalizada</h2>
+        </div>
+        <button id="closeQuickM3uBtn" class="btn btn-soft" type="button">✕</button>
       </div>
-      <form id="addChannelForm" class="stack-form">
-        <input id="newChName" type="text" placeholder="Nombre del canal (ej. TVN HD)" required />
-        <input id="newChGroup" type="text" placeholder="Grupo / Categoría (ej. Noticias)" value="General" />
-        <input id="newChUrl" type="url" placeholder="URL del stream (.m3u8 o .mp4)" required />
-        <input id="newChLogo" type="url" placeholder="URL del logo (opcional)" />
-        <button type="submit" class="btn btn-save">💾 Guardar canal en la lista</button>
-      </form>
-    </div>
-  </div>
+      <div class="pill-row" style="margin-bottom:4px">
+        <button type="button" class="pill active" data-addmode="m3u">🔗 M3U / Texto</button>
+        <button type="button" class="pill" data-addmode="xtream">⚡ Xtream Codes</button>
+      </div>
 
-  <!-- MODAL: COMMAND PALETTE (Ctrl+K estilo IPTVnator) -->
-  <div id="paletteModal" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card small">
-      <div class="modal-head">
-        <h2>Búsqueda rápida</h2>
-        <button id="closePaletteBtn" class="btn btn-soft" type="button">✕</button>
-      </div>
-      <input id="paletteInput" type="search" class="palette-input" placeholder="Escribe el nombre de cualquier canal guardado..." autocomplete="off" />
-      <div id="paletteResults" class="palette-results"></div>
+      <form id="quickM3uForm" class="stack-form">
+        <input id="quickM3uName" type="text" placeholder="Nombre de la lista (ej. Deportes HD)" required />
+        <input id="quickM3uUrl" type="url" placeholder="https://.../lista.m3u" />
+        <textarea id="quickM3uRaw" rows="4" placeholder="O pega aquí el texto #EXTM3U directamente..."></textarea>
+        <button type="submit" class="btn btn-save">💾 Guardar y activar lista</button>
+      </form>
+
+      <form id="quickXtreamForm" class="stack-form hidden">
+        <input id="xtName" type="text" placeholder="Nombre de la cuenta Xtream" required />
+        <input id="xtServer" type="url" placeholder="http://servidor.ejemplo:8080" required />
+        <div class="form-row">
+          <input id="xtUser" type="text" placeholder="Usuario" required />
+          <input id="xtPass" type="password" placeholder="Contraseña" required />
+        </div>
+        <button type="submit" class="btn btn-save">💾 Conectar, guardar y activar</button>
+      </form>
     </div>
   </div>
 
@@ -424,14 +349,14 @@
           <h2 id="vodTitle">Cargando...</h2>
         </div>
         <div class="modal-head-actions">
-          <button id="vodFavBtn" class="btn btn-soft" type="button">♡ Favorito</button>
+          <button id="vodFavBtn" class="btn btn-soft" type="button">♡ Mi Lista</button>
           <button id="closeVodBtn" class="btn btn-soft" type="button">✕ Cerrar</button>
         </div>
       </div>
 
       <div class="vod-player-wrap">
         <video id="vodVideo" controls playsinline></video>
-        <div id="vodLoading" class="vod-loading">Cargando video...</div>
+        <div id="vodLoading" class="vod-loading">Buscando mejor calidad de video...</div>
       </div>
 
       <div class="vod-meta">

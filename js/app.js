@@ -1,4 +1,4 @@
-// Controlador principal de nexoratv — Estilo IPTVnator (Listas guardadas en IndexedDB, Xtream, M3U, Favoritos y VOD)
+// Controlador principal de nexoratv — Diseño Cinema Moderno + Filtros Compactos + Listas Activables con Confirmación + IndexedDB
 import {
   getAllPlaylists,
   savePlaylist,
@@ -9,7 +9,7 @@ import {
   importFullBackup,
 } from './storage.js';
 import {
-  PUBLIC_M3U_CATALOG,
+  CURATED_M3U_LISTS,
   parseM3U,
   serializeM3U,
   fetchM3uFromUrl,
@@ -21,32 +21,40 @@ import { fetchArchiveCollection, searchArchive, resolveArchiveItem } from './arc
 import { getEnhancedPosterUrl, getPosterProConfig, savePosterProConfig } from './poster-pro.js';
 import { playLiveStream, destroyLivePlayer, playVodVideo } from './player.js';
 
+const THEME_KEY = 'nexoratv_theme_v1';
+
 const state = {
   view: 'live',
   search: '',
-  playlists: [],
-  activePlaylistId: null,
-  chTab: 'all', // all | groups | favs | recents
-  selectedGroup: 'Todos',
-  visibleChannels: [],
+  // Persisted lists map: id -> { id, name, active, type, url, fallbackUrl, region, xtream, channels, updatedAt }
+  savedLists: new Map(),
+  // Live TV compact filters
+  sourceFilter: 'all', // 'all' | 'favs' | listId
+  categoryFilter: 'Todas',
+  onlyFavs: false,
+  onlyHd: false,
+  sortAz: false,
+  filteredChannels: [],
   currentChannel: null,
-  favorites: [],
-  recents: [],
-  favMedia: [],
-  progressMap: {},
-  settings: {
-    mode: 'dark',
-    theme: 'cyan',
-    proxyMode: 'auto',
-    ua: '',
-  },
+  forceProxy: false,
+  // Lists tab region filter
+  listRegionFilter: 'Todas',
+  // VOD
   movies: [],
   moviesPage: 1,
+  moviesSort: 'default',
   series: [],
   seriesPage: 1,
+  seriesSort: 'default',
+  kids: [],
+  kidsPage: 1,
+  // Favorites & progress
+  favChannels: [],
+  favMedia: [],
+  progressMap: {},
   currentVod: null,
-  pickedFileText: null,
-  pickedFileName: '',
+  // Confirmation modal pending action
+  pendingConfirmAction: null,
 };
 
 // ---- Helpers ----
@@ -75,19 +83,6 @@ function startClock() {
   setInterval(tick, 15000);
 }
 
-function formatDate(ts) {
-  if (!ts) return 'Guardada';
-  try {
-    return new Date(ts).toLocaleDateString('es-CL', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-  } catch (_) {
-    return 'Guardada';
-  }
-}
-
-function getActivePlaylist() {
-  return state.playlists.find((p) => p.id === state.activePlaylistId) || state.playlists[0] || null;
-}
-
 function downloadFile(filename, content, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -100,150 +95,194 @@ function downloadFile(filename, content, mime = 'text/plain;charset=utf-8') {
   URL.revokeObjectURL(url);
 }
 
-// ---- Theme & Dark/Light Mode ----
-function applyAppearance() {
-  document.documentElement.setAttribute('data-mode', state.settings.mode || 'dark');
-  document.documentElement.setAttribute('data-theme', state.settings.theme || 'cyan');
-  document.getElementById('modeToggleBtn').textContent = state.settings.mode === 'light' ? '☀️' : '🌙';
+function applyTheme(name) {
+  document.documentElement.setAttribute('data-theme', name);
+  try { localStorage.setItem(THEME_KEY, name); } catch (_) {}
   document.querySelectorAll('[data-theme-pick]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.themePick === (state.settings.theme || 'cyan'));
+    b.classList.toggle('active', b.dataset.themePick === name);
   });
-  document.getElementById('proxyToggleBtn').textContent =
-    state.settings.proxyMode === 'always' ? 'Proxy: Forzado' : 'Proxy: Auto';
 }
 
-async function persistSettings() {
-  await setMeta('settings', state.settings);
-  saveOwnServerConfig({ ...getOwnServerConfig(), ua: state.settings.ua || '' });
+// ---- Confirmation Modal (for activating / deactivating every list) ----
+function openConfirmModal({ badge = 'Confirmación', title, body, confirmText = '✓ Confirmar', isDeactivate = false, onConfirm }) {
+  state.pendingConfirmAction = onConfirm;
+  document.getElementById('confirmBadge').textContent = badge;
+  document.getElementById('confirmTitle').textContent = title;
+  document.getElementById('confirmBody').textContent = body;
+  const btn = document.getElementById('acceptConfirmBtn');
+  btn.textContent = confirmText;
+  btn.className = isDeactivate ? 'btn btn-primary' : 'btn btn-save';
+  document.getElementById('confirmModal').classList.remove('hidden');
 }
 
-// ---- View Switching ----
-function switchView(view) {
-  state.view = view;
-  document.querySelectorAll('.nav-item').forEach((btn) => {
-    const active = btn.dataset.view === view;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-selected', String(active));
-  });
-  document.querySelectorAll('.view').forEach((sec) => {
-    sec.classList.toggle('active', sec.id === 'view-' + view);
-  });
-
-  if (view === 'playlists') renderPlaylistsView();
-  if (view === 'movies' && !state.movies.length) loadVodSection('movies');
-  if (view === 'series' && !state.series.length) loadVodSection('series');
-  if (view === 'favorites') renderFavoritesView();
-  if (view === 'settings') hydrateSettingsForm();
+function closeConfirmModal() {
+  state.pendingConfirmAction = null;
+  document.getElementById('confirmModal').classList.add('hidden');
 }
 
-// ---- Active Playlist Switcher & Channel Rendering ----
-function renderPlaylistSwitcher() {
-  const sel = document.getElementById('activePlaylistSelect');
-  if (!state.playlists.length) {
-    sel.innerHTML = '<option value="">Sin listas guardadas</option>';
-    return;
+// ---- Active Lists & Combined Channel Pool ----
+function getActiveLists() {
+  return [...state.savedLists.values()].filter((l) => l.active);
+}
+
+function getAllActiveChannels() {
+  const seen = new Set();
+  const out = [];
+  for (const list of getActiveLists()) {
+    for (const ch of list.channels || []) {
+      if (!ch || !ch.url || seen.has(ch.url)) continue;
+      seen.add(ch.url);
+      out.push({ ...ch, listId: list.id, source: list.name });
+    }
   }
-  sel.innerHTML = state.playlists
-    .map((pl) => `<option value="${escapeAttr(pl.id)}" ${pl.id === state.activePlaylistId ? 'selected' : ''}>${escapeHtml(pl.name)} (${pl.channels?.length || 0})</option>`)
-    .join('');
+  return out;
 }
 
-function getBaseChannelPool() {
-  if (state.chTab === 'favs') return state.favorites;
-  if (state.chTab === 'recents') return state.recents;
-  const pl = getActivePlaylist();
-  return pl && Array.isArray(pl.channels) ? pl.channels : [];
+function updateActiveListsBadge() {
+  const activeCount = getActiveLists().length;
+  document.getElementById('activeListsNavBadge').textContent = String(activeCount);
+  const sum = document.getElementById('listsSummaryText');
+  if (sum) {
+    const totalCh = getAllActiveChannels().length;
+    sum.textContent = `${activeCount} lista${activeCount === 1 ? '' : 's'} activa${activeCount === 1 ? '' : 's'} · ${totalCh} canales guardados`;
+  }
 }
 
-function renderChannelGroups() {
-  const bar = document.getElementById('channelGroupPills');
-  const showGroups = state.chTab === 'groups';
-  bar.classList.toggle('hidden', !showGroups);
-  if (!showGroups) return;
+// ---- Compact Space-Saving Live Filters ----
+function renderLiveFilterControls() {
+  const activeLists = getActiveLists();
+  const allChannels = getAllActiveChannels();
 
-  const pool = getBaseChannelPool();
-  const counts = new Map();
-  for (const ch of pool) {
+  // 1. Source selector (Todas activas / each active list / Favoritos)
+  const srcSel = document.getElementById('liveSourceSelect');
+  if (state.sourceFilter !== 'all' && state.sourceFilter !== 'favs' && !activeLists.some((l) => l.id === state.sourceFilter)) {
+    state.sourceFilter = 'all';
+  }
+  const srcOptions = [
+    `<option value="all" ${state.sourceFilter === 'all' ? 'selected' : ''}>Todas (${allChannels.length})</option>`,
+    ...activeLists.map(
+      (l) => `<option value="${escapeAttr(l.id)}" ${state.sourceFilter === l.id ? 'selected' : ''}>${escapeHtml(l.name)} (${(l.channels || []).length})</option>`
+    ),
+    `<option value="favs" ${state.sourceFilter === 'favs' ? 'selected' : ''}>♥ Favoritos (${state.favChannels.length})</option>`,
+  ];
+  srcSel.innerHTML = srcOptions.join('');
+
+  // 2. Category selector (computed from currently selected source, sorted by count)
+  const basePool =
+    state.sourceFilter === 'favs'
+      ? state.favChannels
+      : state.sourceFilter === 'all'
+      ? allChannels
+      : (state.savedLists.get(state.sourceFilter)?.channels || []);
+
+  const catCounts = new Map();
+  for (const ch of basePool) {
     const g = ch.group || 'General';
-    counts.set(g, (counts.get(g) || 0) + 1);
+    catCounts.set(g, (catCounts.get(g) || 0) + 1);
   }
-  const groups = ['Todos', ...[...counts.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0])];
+  const sortedCats = [...catCounts.entries()].sort((a, b) => b[1] - a[1]);
 
-  bar.innerHTML = groups
-    .map((g) => `<button type="button" class="pill ${state.selectedGroup === g ? 'active' : ''}" data-grp="${escapeAttr(g)}">${escapeHtml(g)} ${g === 'Todos' ? `(${pool.length})` : `(${counts.get(g)})`}</button>`)
+  if (state.categoryFilter !== 'Todas' && !catCounts.has(state.categoryFilter)) {
+    state.categoryFilter = 'Todas';
+  }
+
+  const catSel = document.getElementById('liveCategorySelect');
+  catSel.innerHTML = [
+    `<option value="Todas" ${state.categoryFilter === 'Todas' ? 'selected' : ''}>Todas cat. (${basePool.length})</option>`,
+    ...sortedCats.map(
+      ([cat, n]) => `<option value="${escapeAttr(cat)}" ${state.categoryFilter === cat ? 'selected' : ''}>${escapeHtml(cat)} (${n})</option>`
+    ),
+  ].join('');
+
+  // 3. Drawer quick category chips (top 8)
+  const quickWrap = document.getElementById('drawerQuickCats');
+  quickWrap.innerHTML = ['Todas', ...sortedCats.slice(0, 8).map((x) => x[0])]
+    .map(
+      (cat) => `<button type="button" class="mini-chip ${state.categoryFilter === cat ? 'active' : ''}" data-qcat="${escapeAttr(cat)}">${escapeHtml(cat)}</button>`
+    )
     .join('');
 
-  bar.querySelectorAll('[data-grp]').forEach((b) => {
+  quickWrap.querySelectorAll('[data-qcat]').forEach((b) => {
     b.addEventListener('click', () => {
-      state.selectedGroup = b.dataset.grp;
-      renderChannelGroups();
+      state.categoryFilter = b.dataset.qcat;
+      renderLiveFilterControls();
       renderChannels();
     });
   });
+
+  // Sync quick filter chip active states
+  document.getElementById('chipOnlyFavs').classList.toggle('active', state.onlyFavs);
+  document.getElementById('chipOnlyHd').classList.toggle('active', state.onlyHd);
+  document.getElementById('chipSortAz').classList.toggle('active', state.sortAz);
+  const anyActive = state.onlyFavs || state.onlyHd || state.sortAz || state.categoryFilter !== 'Todas';
+  document.getElementById('toggleFilterDrawerBtn').classList.toggle('active', anyActive);
 }
 
 function renderChannels() {
-  const pool = getBaseChannelPool();
+  const basePool =
+    state.sourceFilter === 'favs'
+      ? state.favChannels
+      : state.sourceFilter === 'all'
+      ? getAllActiveChannels()
+      : (state.savedLists.get(state.sourceFilter)?.channels || []);
+
+  const favUrls = new Set(state.favChannels.map((c) => c.url));
   const q = state.search.trim().toLowerCase();
 
-  state.visibleChannels = pool.filter((ch) => {
-    if (state.chTab === 'groups' && state.selectedGroup !== 'Todos' && (ch.group || 'General') !== state.selectedGroup) {
-      return false;
-    }
+  let list = basePool.filter((ch) => {
+    if (state.categoryFilter !== 'Todas' && (ch.group || 'General') !== state.categoryFilter) return false;
+    if (state.onlyFavs && !favUrls.has(ch.url)) return false;
+    if (state.onlyHd && !ch.hd && !/\b(1080p|720p|4k|hd)\b/i.test(ch.rawName || ch.name || '')) return false;
     if (!q) return true;
-    return (ch.name || '').toLowerCase().includes(q) || (ch.group || '').toLowerCase().includes(q);
+    return (ch.name || '').toLowerCase().includes(q) || (ch.group || '').toLowerCase().includes(q) || (ch.source || '').toLowerCase().includes(q);
   });
 
-  document.getElementById('channelCountText').textContent = `${state.visibleChannels.length} canales`;
-  const listEl = document.getElementById('channelList');
+  if (state.sortAz) {
+    list = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es'));
+  }
 
-  if (!state.visibleChannels.length) {
-    const emptyMsg =
-      state.chTab === 'favs'
-        ? 'Aún no guardas canales favoritos. Pulsa ♡ Favorito mientras ves un canal.'
-        : state.chTab === 'recents'
-        ? 'Aquí aparecerán los últimos canales que reproduzcas.'
-        : !state.playlists.length
-        ? 'No tienes listas guardadas. Pulsa <strong>+ Agregar lista</strong> para empezar.'
-        : 'No se encontraron canales con ese filtro.';
-    listEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+  state.filteredChannels = list;
+  document.getElementById('channelCountText').textContent = `${list.length} canales disponibles`;
+
+  const listEl = document.getElementById('channelList');
+  if (!list.length) {
+    listEl.innerHTML =
+      getActiveLists().length === 0
+        ? '<div class="empty-state">No hay listas activas. Ve a <strong>Listas</strong> para activar Chile u otros países.</div>'
+        : '<div class="empty-state">No hay canales con estos filtros. Prueba limpiar filtros o activar más listas.</div>';
     return;
   }
 
-  listEl.innerHTML = state.visibleChannels
+  listEl.innerHTML = list
     .slice(0, 400)
     .map((ch, idx) => {
-      const playing = state.currentChannel && state.currentChannel.uid === ch.uid;
+      const isPlaying = state.currentChannel && state.currentChannel.url === ch.url;
       const initials = (ch.name || 'TV').slice(0, 2).toUpperCase();
       return `
-        <button type="button" class="channel-row ${playing ? 'playing' : ''}" data-ch-i="${idx}" role="option" aria-selected="${playing}">
+        <button type="button" class="channel-row ${isPlaying ? 'playing' : ''}" data-ch-idx="${idx}" role="option" aria-selected="${isPlaying}">
           <span class="ch-num">${idx + 1}</span>
           <span class="ch-logo">${ch.logo ? `<img src="${escapeAttr(ch.logo)}" alt="" loading="lazy" onerror="this.remove()">` : escapeHtml(initials)}</span>
           <span class="ch-info">
             <div class="ch-name">${escapeHtml(ch.name)}</div>
-            <div class="ch-group">${escapeHtml(ch.group || 'General')}</div>
+            <div class="ch-group">${escapeHtml(ch.group || 'General')}${state.sourceFilter === 'all' && getActiveLists().length > 1 ? ` · ${escapeHtml(ch.source || '')}` : ''}</div>
           </span>
-          ${playing ? '<span class="ch-badge">VIVO</span>' : ''}
+          ${isPlaying ? '<span class="ch-badge">VIVO</span>' : ''}
         </button>
       `;
     })
     .join('');
 
-  listEl.querySelectorAll('[data-ch-i]').forEach((btn) => {
+  listEl.querySelectorAll('[data-ch-idx]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const ch = state.visibleChannels[Number(btn.dataset.chI)];
+      const ch = state.filteredChannels[Number(btn.dataset.chIdx)];
       if (ch) selectChannel(ch);
     });
   });
 }
 
-async function selectChannel(ch) {
+function selectChannel(ch) {
   state.currentChannel = ch;
   renderChannels();
-
-  // Guardar en recientes automáticamente
-  state.recents = [ch, ...state.recents.filter((x) => x.uid !== ch.uid)].slice(0, 30);
-  setMeta('recents', state.recents);
 
   const video = document.getElementById('liveVideo');
   const overlay = document.getElementById('liveOverlay');
@@ -253,16 +292,16 @@ async function selectChannel(ch) {
 
   overlay.classList.remove('hidden');
   document.getElementById('liveOverlayTitle').textContent = `Conectando con ${ch.name}...`;
-  document.getElementById('liveOverlaySub').textContent = `${ch.group || 'General'} · ${ch.source || 'IPTV'}`;
+  document.getElementById('liveOverlaySub').textContent = `${ch.group || 'General'} · ${ch.source || 'TV en Vivo'}`;
   document.getElementById('playFirstChannelBtn').classList.add('hidden');
 
   titleEl.textContent = ch.name;
-  metaEl.textContent = `${ch.group || 'General'} · Conectando...`;
+  metaEl.textContent = `${ch.group || 'General'} · Conectando señal...`;
   dot.classList.remove('on');
   updateFavChannelBtn();
 
   playLiveStream(video, ch.url, {
-    forceProxy: state.settings.proxyMode === 'always',
+    forceProxy: state.forceProxy,
     onStatus(status) {
       if (status === 'ready') {
         overlay.classList.add('hidden');
@@ -283,220 +322,294 @@ async function selectChannel(ch) {
 }
 
 function zapChannel(delta) {
-  if (!state.visibleChannels.length) return;
+  if (!state.filteredChannels.length) return;
   const idx = state.currentChannel
-    ? state.visibleChannels.findIndex((c) => c.uid === state.currentChannel.uid)
+    ? state.filteredChannels.findIndex((c) => c.url === state.currentChannel.url)
     : -1;
-  const next = idx === -1 ? 0 : (idx + delta + state.visibleChannels.length) % state.visibleChannels.length;
-  selectChannel(state.visibleChannels[next]);
+  const next = idx === -1 ? 0 : (idx + delta + state.filteredChannels.length) % state.filteredChannels.length;
+  selectChannel(state.filteredChannels[next]);
 }
 
 function updateFavChannelBtn() {
   const ch = state.currentChannel;
-  const isFav = ch && state.favorites.some((x) => x.uid === ch.uid);
-  document.getElementById('favChannelBtn').textContent = isFav ? '♥ En Favoritos' : '♡ Favorito';
+  const isFav = ch && state.favChannels.some((x) => x.url === ch.url);
+  document.getElementById('favChannelBtn').textContent = isFav ? '♥ En Mi Lista' : '♡ Favorito';
 }
 
 async function toggleFavChannel() {
   const ch = state.currentChannel;
-  if (!ch) return showToast('Selecciona primero un canal.');
-  const exists = state.favorites.some((x) => x.uid === ch.uid);
-  state.favorites = exists
-    ? state.favorites.filter((x) => x.uid !== ch.uid)
-    : [ch, ...state.favorites].slice(0, 100);
-  await setMeta('favorites', state.favorites);
+  if (!ch) return showToast('Primero selecciona un canal.');
+  const exists = state.favChannels.some((x) => x.url === ch.url);
+  state.favChannels = exists ? state.favChannels.filter((x) => x.url !== ch.url) : [ch, ...state.favChannels].slice(0, 80);
+  await setMeta('favorites', state.favChannels);
   updateFavChannelBtn();
-  if (state.chTab === 'favs') renderChannels();
-  showToast(exists ? 'Canal quitado de Favoritos.' : `💾 ${ch.name} guardado en Favoritos.`);
+  renderLiveFilterControls();
+  if (state.sourceFilter === 'favs' || state.onlyFavs) renderChannels();
+  showToast(exists ? 'Canal quitado de Mi Lista.' : `💾 ${ch.name} guardado en Mi Lista.`);
 }
 
-// ---- Playlist Persistence Actions ----
-async function reloadPlaylistsFromDb(selectId = null) {
-  state.playlists = await getAllPlaylists();
-  if (selectId && state.playlists.some((p) => p.id === selectId)) {
-    state.activePlaylistId = selectId;
-  } else if (!state.playlists.some((p) => p.id === state.activePlaylistId)) {
-    state.activePlaylistId = state.playlists[0]?.id || null;
+// ---- LIST ACTIVATION / DEACTIVATION WITH CONFIRMATION + INDEXEDDB PERSISTENCE ----
+async function persistAllState(explicitFeedback = false) {
+  for (const list of state.savedLists.values()) {
+    await savePlaylist(list);
   }
-  await setMeta('activePlaylistId', state.activePlaylistId);
-  renderPlaylistSwitcher();
-  renderChannelGroups();
+  await setMeta('favorites', state.favChannels);
+  await setMeta('favMedia', state.favMedia);
+  await setMeta('progressMap', state.progressMap);
+  if (explicitFeedback) {
+    const active = getActiveLists().length;
+    const total = getAllActiveChannels().length;
+    const topBtn = document.getElementById('saveStateTopBtn');
+    const old = topBtn.textContent;
+    topBtn.textContent = '✓ Guardado';
+    setTimeout(() => { topBtn.textContent = old; }, 1800);
+    showToast(`💾 Guardado permanente: ${active} lista${active === 1 ? '' : 's'} activa${active === 1 ? '' : 's'} (${total} canales).`);
+  }
+}
+
+async function activateList(def) {
+  const existing = state.savedLists.get(def.id);
+  showToast(`Activando ${def.name}...`);
+  let channels = existing?.channels || [];
+
+  if (!channels.length && def.url) {
+    try {
+      channels = await fetchM3uFromUrl(def.url, def.name, def.id, def.fallbackUrl || '');
+    } catch (err) {
+      showToast(`No se pudo descargar ${def.name}: ${err.message}`);
+      return;
+    }
+  }
+
+  const record = {
+    ...(existing || {}),
+    id: def.id,
+    name: def.name,
+    region: def.region || existing?.region || 'Personalizada',
+    desc: def.desc || existing?.desc || '',
+    type: def.type || existing?.type || 'url',
+    url: def.url || existing?.url || '',
+    fallbackUrl: def.fallbackUrl || existing?.fallbackUrl || '',
+    xtream: def.xtream || existing?.xtream || null,
+    active: true,
+    channels,
+    updatedAt: Date.now(),
+  };
+
+  await savePlaylist(record);
+  state.savedLists.set(record.id, record);
+  updateActiveListsBadge();
+  renderLiveFilterControls();
   renderChannels();
-  if (state.view === 'playlists') renderPlaylistsView();
+  renderSourcesView();
+  showToast(`✓ ${record.name} activada y guardada (${channels.length} canales).`);
 }
 
-async function addAndPersistPlaylist(playlistObj) {
-  const saved = await savePlaylist(playlistObj);
-  await reloadPlaylistsFromDb(saved.id);
-  showToast(`💾 "${saved.name}" guardada (${saved.channels.length} canales).`);
-  return saved;
+async function deactivateList(id) {
+  const existing = state.savedLists.get(id);
+  if (!existing) return;
+  const updated = { ...existing, active: false, updatedAt: Date.now() };
+  await savePlaylist(updated);
+  state.savedLists.set(id, updated);
+  updateActiveListsBadge();
+  renderLiveFilterControls();
+  renderChannels();
+  renderSourcesView();
+  showToast(`${existing.name} desactivada.`);
 }
 
-async function refreshPlaylistById(id) {
-  const pl = state.playlists.find((p) => p.id === id);
-  if (!pl) return;
-  if (pl.type === 'file' || pl.type === 'text' || pl.type === 'favorites') {
-    await savePlaylist(pl);
-    showToast(`✓ "${pl.name}" está guardada localmente (${pl.channels.length} canales).`);
-    return;
+async function refreshListSafe(id) {
+  const existing = state.savedLists.get(id);
+  if (!existing) return;
+  if (!existing.url && existing.type !== 'xtream') {
+    await savePlaylist(existing);
+    return showToast(`✓ ${existing.name} ya está guardada localmente (${existing.channels.length} canales).`);
   }
 
-  showToast(`Actualizando "${pl.name}"...`);
+  showToast(`Actualizando ${existing.name}...`);
   try {
-    let freshChannels = [];
-    if (pl.type === 'xtream' && pl.xtream) {
-      const res = await fetchXtreamLivePlaylist({
-        name: pl.name,
-        ...pl.xtream,
-        ua: state.settings.ua,
-      });
-      freshChannels = res.channels;
-    } else if (pl.url) {
-      freshChannels = await fetchM3uFromUrl(pl.url, pl.name, pl.fallbackUrl || '');
+    let fresh = [];
+    if (existing.type === 'xtream' && existing.xtream) {
+      const res = await fetchXtreamLivePlaylist({ name: existing.name, ...existing.xtream, ua: getOwnServerConfig().ua });
+      fresh = res.channels;
+    } else {
+      fresh = await fetchM3uFromUrl(existing.url, existing.name, existing.id, existing.fallbackUrl || '');
     }
-
-    if (!freshChannels.length) {
-      throw new Error('La fuente respondió sin canales.');
-    }
-    await savePlaylist({ ...pl, channels: freshChannels });
-    await reloadPlaylistsFromDb(pl.id);
-    showToast(`✓ "${pl.name}" actualizada y guardada (${freshChannels.length} canales).`);
-  } catch (err) {
-    // Nunca borra los canales ya guardados si falla la red/CORS
-    showToast(`No se pudo actualizar "${pl.name}": se mantienen tus ${pl.channels.length} canales guardados.`);
+    if (!fresh.length) throw new Error('Sin canales devueltos');
+    const updated = { ...existing, channels: fresh, updatedAt: Date.now() };
+    await savePlaylist(updated);
+    state.savedLists.set(id, updated);
+    updateActiveListsBadge();
+    renderLiveFilterControls();
+    renderChannels();
+    renderSourcesView();
+    showToast(`✓ ${existing.name} actualizada y guardada (${fresh.length} canales).`);
+  } catch (_) {
+    // Nunca borra tus canales guardados si falla la actualización
+    showToast(`No se pudo actualizar ${existing.name}: se mantienen tus ${(existing.channels || []).length} canales guardados.`);
   }
 }
 
-async function savePublicCatalogItem(pubId) {
-  const item = PUBLIC_M3U_CATALOG.find((x) => x.id === pubId);
-  if (!item) return;
-  showToast(`Descargando ${item.name}...`);
-  try {
-    const channels = await fetchM3uFromUrl(item.url, item.name, item.fallbackUrl || '');
-    await addAndPersistPlaylist({
-      id: item.id,
-      name: item.name,
-      type: 'url',
-      url: item.url,
-      fallbackUrl: item.fallbackUrl || '',
-      channels,
+function requestToggleList(def) {
+  const existing = state.savedLists.get(def.id);
+  const currentlyActive = Boolean(existing?.active);
+
+  if (currentlyActive) {
+    openConfirmModal({
+      badge: 'Desactivar lista',
+      title: `¿Desactivar ${def.name}?`,
+      body: 'Sus canales dejarán de aparecer en TV en Vivo. Podrás volver a activarla cuando quieras sin perder tus otras listas.',
+      confirmText: 'Sí, desactivar',
+      isDeactivate: true,
+      onConfirm: () => deactivateList(def.id),
     });
-    closeAddPlaylistModal();
-    switchView('live');
-  } catch (err) {
-    showToast(`Error al descargar ${item.name}: ${err.message}`);
+  } else {
+    openConfirmModal({
+      badge: 'Activar lista',
+      title: `¿Activar ${def.name}?`,
+      body: `${def.desc || 'Lista IPTV'} Al confirmar, sus canales se descargarán, se guardarán en tu dispositivo y aparecerán en TV en Vivo.`,
+      confirmText: '✓ Sí, activar y guardar',
+      isDeactivate: false,
+      onConfirm: () => activateList(def),
+    });
   }
 }
 
-// ---- MIS LISTAS VIEW ----
-function renderPlaylistsView() {
-  const savedGrid = document.getElementById('savedPlaylistsGrid');
-  if (!state.playlists.length) {
-    savedGrid.innerHTML = '<div class="empty-state">Aún no tienes listas guardadas. Agrega una arriba o elige una de las listas públicas abajo.</div>';
+// ---- SOURCES / LISTS VIEW ----
+function renderSourcesView() {
+  updateActiveListsBadge();
+
+  // Region filter pills
+  const regions = ['Todas', 'Activas', 'Chile', 'Argentina', 'México', 'Colombia', 'Perú', 'España', 'Internacional', 'Temática'];
+  const pillWrap = document.getElementById('listsRegionPills');
+  pillWrap.innerHTML = regions
+    .map((r) => `<button type="button" class="pill ${state.listRegionFilter === r ? 'active' : ''}" data-lreg="${escapeAttr(r)}">${escapeHtml(r)}</button>`)
+    .join('');
+  pillWrap.querySelectorAll('[data-lreg]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.listRegionFilter = b.dataset.lreg;
+      renderSourcesView();
+    });
+  });
+
+  // Curated lists grid
+  const q = state.search.trim().toLowerCase();
+  const visible = CURATED_M3U_LISTS.filter((def) => {
+    const saved = state.savedLists.get(def.id);
+    const active = Boolean(saved?.active);
+    if (state.listRegionFilter === 'Activas' && !active) return false;
+    if (state.listRegionFilter !== 'Todas' && state.listRegionFilter !== 'Activas' && def.region !== state.listRegionFilter) return false;
+    if (!q) return true;
+    return (def.name + ' ' + def.desc + ' ' + def.region).toLowerCase().includes(q);
+  });
+
+  const grid = document.getElementById('curatedListsGrid');
+  if (!visible.length) {
+    grid.innerHTML = '<div class="empty-state">No hay listas en esta categoría.</div>';
   } else {
-    savedGrid.innerHTML = state.playlists
-      .map((pl) => {
-        const isActive = pl.id === state.activePlaylistId;
-        const typeLabel = pl.type === 'xtream' ? 'Xtream' : pl.type === 'file' ? 'Archivo .m3u' : pl.type === 'text' ? 'Texto M3U' : 'URL M3U';
+    grid.innerHTML = visible
+      .map((def) => {
+        const saved = state.savedLists.get(def.id);
+        const active = Boolean(saved?.active);
+        const count = saved?.channels?.length || 0;
         return `
-          <article class="playlist-card ${isActive ? 'active-pl' : ''}">
-            <div class="pl-head">
-              <div>
-                <div class="pl-title">${escapeHtml(pl.name)}</div>
-                <div class="pl-meta">${pl.channels?.length || 0} canales · ${typeLabel} · ${formatDate(pl.updatedAt)}</div>
+          <div class="plugin-card ${active ? 'active' : ''}">
+            <div>
+              <div class="plugin-top">
+                <div>
+                  <div class="plugin-name">
+                    ${escapeHtml(def.name)}
+                    <span class="status-pill ${active ? '' : 'off'}">${active ? `Activa · ${count}` : 'Desactivada'}</span>
+                  </div>
+                  <div class="plugin-addr">${escapeHtml(def.region)}</div>
+                </div>
+                <button type="button" class="btn ${active ? 'btn-soft' : 'btn-save'}" data-toggle-curated="${escapeAttr(def.id)}">
+                  ${active ? 'Desactivar' : 'Activar'}
+                </button>
               </div>
-              <span class="pl-badge saved">✓ Guardada</span>
+              <p class="plugin-desc" style="margin-top:8px">${escapeHtml(def.desc)}</p>
             </div>
-            <div class="pl-actions">
-              <button type="button" class="btn btn-primary" data-pl-open="${escapeAttr(pl.id)}">▶ Ver canales</button>
-              ${pl.url || pl.type === 'xtream' ? `<button type="button" class="btn btn-soft" data-pl-refresh="${escapeAttr(pl.id)}">↻ Actualizar</button>` : ''}
-              <button type="button" class="btn btn-soft" data-pl-export="${escapeAttr(pl.id)}">⬇ .m3u</button>
-              <button type="button" class="btn btn-danger" data-pl-del="${escapeAttr(pl.id)}">🗑 Quitar</button>
+            <div class="plugin-foot">
+              <span class="tag">${active ? '✓ Guardada en dispositivo' : 'Requiere confirmación'}</span>
+              <div style="display:flex;gap:8px">
+                ${active ? `<button type="button" class="link-btn" data-refresh-list="${escapeAttr(def.id)}">↻ Actualizar</button>` : ''}
+                ${count ? `<button type="button" class="link-btn" data-export-list="${escapeAttr(def.id)}">⬇ .m3u</button>` : ''}
+              </div>
             </div>
-          </article>
+          </div>
         `;
       })
       .join('');
 
-    savedGrid.querySelectorAll('[data-pl-open]').forEach((b) => {
-      b.addEventListener('click', async () => {
-        state.activePlaylistId = b.dataset.plOpen;
-        state.chTab = 'all';
-        await setMeta('activePlaylistId', state.activePlaylistId);
-        renderPlaylistSwitcher();
-        syncSubtabs();
-        renderChannelGroups();
-        renderChannels();
-        switchView('live');
-      });
-    });
-    savedGrid.querySelectorAll('[data-pl-refresh]').forEach((b) => {
-      b.addEventListener('click', () => refreshPlaylistById(b.dataset.plRefresh));
-    });
-    savedGrid.querySelectorAll('[data-pl-export]').forEach((b) => {
+    grid.querySelectorAll('[data-toggle-curated]').forEach((b) => {
       b.addEventListener('click', () => {
-        const pl = state.playlists.find((x) => x.id === b.dataset.plExport);
-        if (!pl) return;
-        const slug = pl.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'nexoratv';
-        downloadFile(`${slug}.m3u`, serializeM3U(pl.channels), 'audio/x-mpegurl');
-        showToast(`Descargado ${slug}.m3u`);
+        const def = CURATED_M3U_LISTS.find((x) => x.id === b.dataset.toggleCurated);
+        if (def) requestToggleList(def);
       });
     });
-    savedGrid.querySelectorAll('[data-pl-del]').forEach((b) => {
-      b.addEventListener('click', async () => {
-        await deletePlaylist(b.dataset.plDel);
-        await reloadPlaylistsFromDb();
-        showToast('Lista eliminada de este dispositivo.');
+    grid.querySelectorAll('[data-refresh-list]').forEach((b) => {
+      b.addEventListener('click', () => refreshListSafe(b.dataset.refreshList));
+    });
+    grid.querySelectorAll('[data-export-list]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const pl = state.savedLists.get(b.dataset.exportList);
+        if (!pl) return;
+        downloadFile(`${pl.id}.m3u`, serializeM3U(pl.channels), 'audio/x-mpegurl');
       });
     });
   }
 
-  // Public catalog cards
-  const savedIds = new Set(state.playlists.map((p) => p.id));
-  const pubHtml = PUBLIC_M3U_CATALOG.map((item) => {
-    const has = savedIds.has(item.id);
-    return `
-      <article class="playlist-card">
-        <div class="pl-head">
-          <div>
-            <div class="pl-title">${escapeHtml(item.name)}</div>
-            <div class="pl-meta">${escapeHtml(item.desc)}</div>
+  // Custom saved lists (user M3U / File / Xtream)
+  const curatedIds = new Set(CURATED_M3U_LISTS.map((c) => c.id));
+  const customLists = [...state.savedLists.values()].filter((l) => !curatedIds.has(l.id));
+  const cWrap = document.getElementById('customListsWrap');
+  if (!customLists.length) {
+    cWrap.innerHTML = '<p class="muted">Aún no agregas listas personalizadas. Usa los botones de arriba para agregar una URL, archivo .m3u o Xtream.</p>';
+  } else {
+    cWrap.innerHTML = customLists
+      .map((l) => `
+        <div class="saved-item">
+          <span><strong>${escapeHtml(l.name)}</strong> · ${(l.channels || []).length} canales · ${l.active ? 'Activa' : 'Inactiva'}</span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="link-btn" data-toggle-custom="${escapeAttr(l.id)}">${l.active ? 'Desactivar' : 'Activar'}</button>
+            <button type="button" class="link-btn" data-del-custom="${escapeAttr(l.id)}">Borrar</button>
           </div>
-          ${has ? '<span class="pl-badge saved">✓ Guardada</span>' : '<span class="pl-badge">Pública</span>'}
         </div>
-        <div class="pl-actions">
-          <button type="button" class="btn ${has ? 'btn-soft' : 'btn-save'}" data-save-pub="${escapeAttr(item.id)}">${has ? '↻ Actualizar y Guardar' : '💾 Guardar en Mis Listas'}</button>
-        </div>
-      </article>
-    `;
-  }).join('');
+      `)
+      .join('');
 
-  document.getElementById('publicPlaylistsGrid').innerHTML = pubHtml;
-  document.getElementById('modalPublicList').innerHTML = pubHtml;
-  document.querySelectorAll('[data-save-pub]').forEach((b) => {
-    b.addEventListener('click', () => savePublicCatalogItem(b.dataset.savePub));
-  });
+    cWrap.querySelectorAll('[data-toggle-custom]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = state.savedLists.get(b.dataset.toggleCustom);
+        if (item) requestToggleList(item);
+      });
+    });
+    cWrap.querySelectorAll('[data-del-custom]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const item = state.savedLists.get(b.dataset.delCustom);
+        if (!item) return;
+        openConfirmModal({
+          badge: 'Eliminar lista',
+          title: `¿Eliminar "${item.name}"?`,
+          body: 'Esta lista personalizada se borrará permanentemente de este dispositivo.',
+          confirmText: 'Sí, eliminar',
+          isDeactivate: true,
+          onConfirm: async () => {
+            await deletePlaylist(item.id);
+            state.savedLists.delete(item.id);
+            updateActiveListsBadge();
+            renderLiveFilterControls();
+            renderChannels();
+            renderSourcesView();
+            showToast(`"${item.name}" eliminada.`);
+          },
+        });
+      });
+    });
+  }
 }
 
-// ---- ADD PLAYLIST MODAL ----
-function openAddPlaylistModal(tab = 'url') {
-  renderPlaylistsView();
-  document.getElementById('addPlaylistModal').classList.remove('hidden');
-  switchAddTab(tab);
-}
-function closeAddPlaylistModal() {
-  document.getElementById('addPlaylistModal').classList.add('hidden');
-}
-function switchAddTab(tab) {
-  document.querySelectorAll('[data-addtab]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.addtab === tab);
-  });
-  document.querySelectorAll('.add-tab-panel').forEach((p) => {
-    p.classList.toggle('hidden', p.dataset.panel !== tab);
-  });
-}
-
-// ---- VOD SECTIONS (Xtream VOD + Internet Archive + Poster Pro) ----
+// ---- VOD SECTIONS (Películas, Series, Animación) ----
 async function loadVodSection(kind, append = false) {
   const grid = document.getElementById(kind + 'Grid');
   const pageKey = kind + 'Page';
@@ -510,15 +623,14 @@ async function loadVodSection(kind, append = false) {
   try {
     let xtItems = [];
     if (!append && kind === 'movies') {
-      const xtPl = state.playlists.find((p) => p.type === 'xtream' && p.xtream);
+      const xtPl = getActiveLists().find((l) => l.type === 'xtream' && l.xtream);
       if (xtPl) {
-        xtItems = await fetchXtreamVod({ ...xtPl.xtream, ua: state.settings.ua }).catch(() => []);
+        xtItems = await fetchXtreamVod({ ...xtPl.xtream, ua: getOwnServerConfig().ua }).catch(() => []);
       }
     }
-    const archItems = await fetchArchiveCollection(kind, state[pageKey], 24);
-    const merged = append ? [...state[kind], ...archItems] : [...xtItems, ...archItems];
-    state[kind] = merged;
-    renderVodGrid(kind, merged);
+    const items = await fetchArchiveCollection(kind, state[pageKey], 24);
+    state[kind] = append ? [...state[kind], ...items] : [...xtItems, ...items];
+    renderVodGrid(kind, state[kind]);
   } catch (err) {
     if (!append) grid.innerHTML = `<div class="empty-state">No se pudo cargar el catálogo: ${escapeHtml(err.message)}</div>`;
   }
@@ -527,7 +639,11 @@ async function loadVodSection(kind, append = false) {
 function renderVodGrid(kind, items) {
   const grid = document.getElementById(kind + 'Grid');
   const q = state.search.trim().toLowerCase();
-  const list = q ? items.filter((x) => x.title.toLowerCase().includes(q) || (x.year || '').includes(q)) : items;
+  let list = q ? items.filter((x) => x.title.toLowerCase().includes(q) || (x.year || '').includes(q)) : [...items];
+
+  const sortMode = kind === 'movies' ? state.moviesSort : kind === 'series' ? state.seriesSort : 'default';
+  if (sortMode === 'newest') list.sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
+  else if (sortMode === 'az') list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
 
   if (!list.length) {
     grid.innerHTML = '<div class="empty-state">Sin resultados aquí. Pulsa Enter en el buscador para buscar en Internet Archive.</div>';
@@ -575,21 +691,18 @@ async function openVodModal(item, episodeName = null) {
 
   destroyLivePlayer(document.getElementById('liveVideo'));
   modal.classList.remove('hidden');
-  document.getElementById('vodBadge').textContent = item.originName || (item.kind === 'series' ? 'Serie' : 'Película');
+  document.getElementById('vodBadge').textContent = item.originName || (item.kind === 'series' ? 'Serie' : item.kind === 'kids' ? 'Animación' : 'Película');
   document.getElementById('vodTitle').textContent = item.title;
   document.getElementById('vodDesc').textContent = item.overview || '';
   loading.classList.remove('hidden');
-  loading.textContent = 'Preparando video...';
+  loading.textContent = 'Buscando mejor calidad de video...';
   epsWrap.classList.add('hidden');
   updateVodFavBtn();
 
   try {
-    let resolved;
-    if (item.directUrl) {
-      resolved = { url: item.directUrl, subtitles: [], episodes: [], activeEpisode: 'main' };
-    } else {
-      resolved = await resolveArchiveItem(item.id, episodeName);
-    }
+    const resolved = item.directUrl
+      ? { url: item.directUrl, subtitles: [], episodes: [], activeEpisode: 'main' }
+      : await resolveArchiveItem(item.id, episodeName);
     loading.classList.add('hidden');
 
     const pKey = `${item.id}|${resolved.activeEpisode || 'main'}`;
@@ -628,56 +741,50 @@ function closeVodModal() {
 function updateVodFavBtn() {
   const item = state.currentVod;
   const isFav = item && state.favMedia.some((x) => x.id === item.id);
-  document.getElementById('vodFavBtn').textContent = isFav ? '♥ Guardada' : '♡ Favorito';
+  document.getElementById('vodFavBtn').textContent = isFav ? '♥ En Mi Lista' : '♡ Mi Lista';
 }
 
 async function toggleFavVod() {
   const item = state.currentVod;
   if (!item) return;
   const exists = state.favMedia.some((x) => x.id === item.id);
-  state.favMedia = exists
-    ? state.favMedia.filter((x) => x.id !== item.id)
-    : [item, ...state.favMedia].slice(0, 60);
+  state.favMedia = exists ? state.favMedia.filter((x) => x.id !== item.id) : [item, ...state.favMedia].slice(0, 60);
   await setMeta('favMedia', state.favMedia);
   updateVodFavBtn();
-  showToast(exists ? 'Quitada de Favoritos.' : `💾 ${item.title} guardada en Favoritos.`);
+  showToast(exists ? 'Quitado de Mi Lista.' : `💾 ${item.title} guardado en Mi Lista.`);
 }
 
 // ---- FAVORITES VIEW ----
-function renderFavoritesView() {
-  const renderChCards = (el, arr, emptyTxt) => {
-    if (!arr.length) {
-      el.innerHTML = `<div class="empty-state">${emptyTxt}</div>`;
-      return;
-    }
-    el.innerHTML = arr
+function renderFavorites() {
+  const chGrid = document.getElementById('favChannelsGrid');
+  if (!state.favChannels.length) {
+    chGrid.innerHTML = '<div class="empty-state">Todavía no marcas canales favoritos en TV en Vivo.</div>';
+  } else {
+    chGrid.innerHTML = state.favChannels
       .map((ch, i) => `
-        <div class="playlist-card">
-          <div class="pl-head">
+        <div class="plugin-card">
+          <div class="plugin-top">
             <div>
-              <div class="pl-title">${escapeHtml(ch.name)}</div>
-              <div class="pl-meta">${escapeHtml(ch.group || 'General')} · ${escapeHtml(ch.source || 'IPTV')}</div>
+              <div class="plugin-name">${escapeHtml(ch.name)}</div>
+              <div class="plugin-addr">${escapeHtml(ch.group || 'General')} · ${escapeHtml(ch.source || '')}</div>
             </div>
-            <button type="button" class="btn btn-primary" data-play-idx="${i}">▶ Ver</button>
+            <button type="button" class="btn btn-primary" data-play-fav-ch="${i}">▶ Ver</button>
           </div>
         </div>
       `)
       .join('');
-    el.querySelectorAll('[data-play-idx]').forEach((b) => {
+    chGrid.querySelectorAll('[data-play-fav-ch]').forEach((b) => {
       b.addEventListener('click', () => {
-        const ch = arr[Number(b.dataset.playIdx)];
+        const ch = state.favChannels[Number(b.dataset.playFavCh)];
         switchView('live');
         selectChannel(ch);
       });
     });
-  };
-
-  renderChCards(document.getElementById('favChannelsGrid'), state.favorites, 'No tienes canales favoritos todavía.');
-  renderChCards(document.getElementById('recentChannelsGrid'), state.recents, 'Aún no has reproducido canales.');
+  }
 
   const mGrid = document.getElementById('favMediaGrid');
   if (!state.favMedia.length) {
-    mGrid.innerHTML = '<div class="empty-state">Guarda películas o series con ♡ Favorito para encontrarlas rápido aquí.</div>';
+    mGrid.innerHTML = '<div class="empty-state">Guarda películas o series con ♡ Mi Lista para verlas aquí.</div>';
   } else {
     mGrid.innerHTML = state.favMedia
       .map((item) => `
@@ -692,215 +799,158 @@ function renderFavoritesView() {
           </div>
           <div class="media-body">
             <div class="media-title">${escapeHtml(item.title)}</div>
-            <div class="media-meta">${escapeHtml(item.year || 'Guardada')}</div>
+            <div class="media-meta">${escapeHtml(item.year || 'Guardado')}</div>
           </div>
         </button>
       `)
       .join('');
-    mGrid.querySelectorAll('[data-fav-vod]').forEach((b) => {
-      b.addEventListener('click', () => {
-        const item = state.favMedia.find((x) => x.id === b.dataset.favVod);
+    mGrid.querySelectorAll('[data-fav-vod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = state.favMedia.find((x) => x.id === btn.dataset.favVod);
         if (item) openVodModal(item);
       });
     });
   }
 }
 
-// ---- COMMAND PALETTE (Ctrl+K) ----
-function openPalette() {
-  const modal = document.getElementById('paletteModal');
-  const input = document.getElementById('paletteInput');
-  modal.classList.remove('hidden');
-  input.value = '';
-  renderPaletteResults('');
-  setTimeout(() => input.focus(), 20);
-}
-function closePalette() {
-  document.getElementById('paletteModal').classList.add('hidden');
-}
-function renderPaletteResults(query) {
-  const q = query.trim().toLowerCase();
-  const hits = [];
-  for (const pl of state.playlists) {
-    for (const ch of pl.channels || []) {
-      if (!q || (ch.name || '').toLowerCase().includes(q) || (ch.group || '').toLowerCase().includes(q)) {
-        hits.push({ ch, pl });
-        if (hits.length >= 25) break;
-      }
-    }
-    if (hits.length >= 25) break;
-  }
-
-  const wrap = document.getElementById('paletteResults');
-  if (!hits.length) {
-    wrap.innerHTML = '<div class="empty-state">No hay canales guardados que coincidan.</div>';
-    return;
-  }
-  wrap.innerHTML = hits
-    .map((h, i) => `
-      <button type="button" class="palette-item" data-pal-i="${i}">
-        <div>
-          <div style="font-weight:700;font-size:.88rem">${escapeHtml(h.ch.name)}</div>
-          <div class="muted" style="font-size:.75rem">${escapeHtml(h.ch.group || 'General')} · ${escapeHtml(h.pl.name)}</div>
-        </div>
-        <span class="pl-badge">▶ Ver</span>
-      </button>
-    `)
-    .join('');
-
-  wrap.querySelectorAll('[data-pal-i]').forEach((b) => {
-    b.addEventListener('click', async () => {
-      const hit = hits[Number(b.dataset.palI)];
-      closePalette();
-      state.activePlaylistId = hit.pl.id;
-      await setMeta('activePlaylistId', state.activePlaylistId);
-      renderPlaylistSwitcher();
-      switchView('live');
-      selectChannel(hit.ch);
-    });
+// ---- VIEW NAVIGATION ----
+function switchView(view) {
+  state.view = view;
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
   });
-}
-
-// ---- SETTINGS VIEW ----
-function hydrateSettingsForm() {
-  const pp = getPosterProConfig();
-  document.getElementById('setUaInput').value = state.settings.ua || '';
-  document.getElementById('setProxyMode').value = state.settings.proxyMode || 'auto';
-  document.getElementById('setPosterService').value = pp.service || 'openposterdb';
-  document.getElementById('setPosterKey').value = pp.key || 't0-free-rpdb';
-}
-
-function syncSubtabs() {
-  document.querySelectorAll('[data-chtab]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.chtab === state.chTab);
+  document.querySelectorAll('.view').forEach((sec) => {
+    sec.classList.toggle('active', sec.id === 'view-' + view);
   });
-}
 
-async function handleExportBackup() {
-  const backup = await exportFullBackup();
-  downloadFile(`nexoratv-respaldo-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2), 'application/json');
-  showToast(`💾 Respaldo exportado (${backup.playlists.length} listas).`);
+  if (view === 'movies' && !state.movies.length) loadVodSection('movies');
+  if (view === 'series' && !state.series.length) loadVodSection('series');
+  if (view === 'kids' && !state.kids.length) loadVodSection('kids');
+  if (view === 'favorites') renderFavorites();
+  if (view === 'sources') renderSourcesView();
 }
 
 // ---- INIT ----
 async function init() {
   startClock();
 
-  // Restaurar estado persistido desde IndexedDB
-  const [savedSettings, favs, recents, favMedia, progressMap, savedActiveId] = await Promise.all([
-    getMeta('settings', null),
+  // Restore theme
+  const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch (_) { return null; } })();
+  if (savedTheme) applyTheme(savedTheme);
+  document.querySelectorAll('[data-theme-pick]').forEach((b) => {
+    b.addEventListener('click', () => applyTheme(b.dataset.themePick));
+  });
+
+  // Restore saved lists & favorites from IndexedDB
+  const [storedPlaylists, favs, favMedia, progressMap] = await Promise.all([
+    getAllPlaylists(),
     getMeta('favorites', []),
-    getMeta('recents', []),
     getMeta('favMedia', []),
     getMeta('progressMap', {}),
-    getMeta('activePlaylistId', null),
   ]);
 
-  if (savedSettings) state.settings = { ...state.settings, ...savedSettings };
-  state.favorites = Array.isArray(favs) ? favs : [];
-  state.recents = Array.isArray(recents) ? recents : [];
+  state.favChannels = Array.isArray(favs) ? favs : [];
   state.favMedia = Array.isArray(favMedia) ? favMedia : [];
   state.progressMap = progressMap && typeof progressMap === 'object' ? progressMap : {};
-  state.activePlaylistId = savedActiveId;
 
-  applyAppearance();
-
-  // Cargar listas guardadas en IndexedDB; si es la primera vez, guardar Chile TV Abierta automáticamente
-  state.playlists = await getAllPlaylists();
-  if (!state.playlists.length) {
-    const chile = PUBLIC_M3U_CATALOG[0];
-    document.getElementById('channelCountText').textContent = 'Descargando y guardando Chile TV...';
-    try {
-      const channels = await fetchM3uFromUrl(chile.url, chile.name, chile.fallbackUrl);
-      const saved = await savePlaylist({
-        id: chile.id,
-        name: chile.name,
-        type: 'url',
-        url: chile.url,
-        fallbackUrl: chile.fallbackUrl,
-        channels,
-      });
-      state.playlists = [saved];
-      state.activePlaylistId = saved.id;
-      await setMeta('activePlaylistId', saved.id);
-    } catch (_) {}
-  } else if (!state.playlists.some((p) => p.id === state.activePlaylistId)) {
-    state.activePlaylistId = state.playlists[0].id;
+  for (const pl of storedPlaylists) {
+    if (!pl || !pl.id) continue;
+    // Limpiar entradas legacy pub_* de la prueba anterior para evitar duplicados con Chile
+    if (String(pl.id).startsWith('pub_')) {
+      deletePlaylist(pl.id).catch(() => {});
+      continue;
+    }
+    state.savedLists.set(pl.id, { ...pl, active: pl.active !== false });
   }
 
-  renderPlaylistSwitcher();
-  renderChannelGroups();
+  // Asegurar que Chile esté activada por defecto en primera carga (y solo Chile!)
+  const chileDef = CURATED_M3U_LISTS[0];
+  if (!state.savedLists.has(chileDef.id)) {
+    document.getElementById('channelCountText').textContent = 'Cargando y guardando Chile TV...';
+    try {
+      const channels = await fetchM3uFromUrl(chileDef.url, chileDef.name, chileDef.id, chileDef.fallbackUrl);
+      const record = { ...chileDef, type: 'url', active: true, channels, updatedAt: Date.now() };
+      await savePlaylist(record);
+      state.savedLists.set(record.id, record);
+    } catch (_) {}
+  }
+
+  updateActiveListsBadge();
+  renderLiveFilterControls();
   renderChannels();
 
-  // Sidebar nav
+  // Navigation
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
   document.getElementById('brandHomeBtn').addEventListener('click', () => switchView('live'));
-  document.getElementById('goPlaylistsFromOverlayBtn').addEventListener('click', () => switchView('playlists'));
+  document.getElementById('goActivateMoreBtn').addEventListener('click', () => switchView('sources'));
 
-  // Theme & dark/light toggle
-  document.querySelectorAll('[data-theme-pick]').forEach((b) => {
-    b.addEventListener('click', async () => {
-      state.settings.theme = b.dataset.themePick;
-      applyAppearance();
-      await persistSettings();
-    });
-  });
-  document.getElementById('modeToggleBtn').addEventListener('click', async () => {
-    state.settings.mode = state.settings.mode === 'light' ? 'dark' : 'light';
-    applyAppearance();
-    await persistSettings();
-  });
+  // Explicit Save buttons
+  document.getElementById('saveStateTopBtn').addEventListener('click', () => persistAllState(true));
+  document.getElementById('saveListsBtn').addEventListener('click', () => persistAllState(true));
 
-  // Active playlist switcher & explicit SAVE button
-  document.getElementById('activePlaylistSelect').addEventListener('change', async (e) => {
-    state.activePlaylistId = e.target.value;
-    state.selectedGroup = 'Todos';
-    await setMeta('activePlaylistId', state.activePlaylistId);
-    renderChannelGroups();
+  // Compact Live TV Filters
+  document.getElementById('liveSourceSelect').addEventListener('change', (e) => {
+    state.sourceFilter = e.target.value;
+    state.categoryFilter = 'Todas';
+    renderLiveFilterControls();
+    renderChannels();
+  });
+  document.getElementById('liveCategorySelect').addEventListener('change', (e) => {
+    state.categoryFilter = e.target.value;
+    renderLiveFilterControls();
+    renderChannels();
+  });
+  document.getElementById('toggleFilterDrawerBtn').addEventListener('click', () => {
+    const drawer = document.getElementById('filterDrawer');
+    const open = drawer.classList.toggle('hidden');
+    document.getElementById('toggleFilterDrawerBtn').setAttribute('aria-expanded', String(!open));
+  });
+  document.getElementById('chipOnlyFavs').addEventListener('click', () => {
+    state.onlyFavs = !state.onlyFavs;
+    renderLiveFilterControls();
+    renderChannels();
+  });
+  document.getElementById('chipOnlyHd').addEventListener('click', () => {
+    state.onlyHd = !state.onlyHd;
+    renderLiveFilterControls();
+    renderChannels();
+  });
+  document.getElementById('chipSortAz').addEventListener('click', () => {
+    state.sortAz = !state.sortAz;
+    renderLiveFilterControls();
+    renderChannels();
+  });
+  document.getElementById('chipResetFilters').addEventListener('click', () => {
+    state.sourceFilter = 'all';
+    state.categoryFilter = 'Todas';
+    state.onlyFavs = false;
+    state.onlyHd = false;
+    state.sortAz = false;
+    renderLiveFilterControls();
     renderChannels();
   });
 
-  document.getElementById('saveCurrentPlaylistBtn').addEventListener('click', async () => {
-    const pl = getActivePlaylist();
-    if (!pl) return openAddPlaylistModal('url');
-    await savePlaylist(pl);
-    await reloadPlaylistsFromDb(pl.id);
-    const btn = document.getElementById('saveCurrentPlaylistBtn');
-    const old = btn.textContent;
-    btn.textContent = '✓ Guardado';
-    setTimeout(() => { btn.textContent = old; }, 1800);
-    showToast(`💾 "${pl.name}" guardada permanentemente (${pl.channels.length} canales).`);
+  document.getElementById('refreshChannelsBtn').addEventListener('click', async () => {
+    const active = getActiveLists();
+    for (const l of active) {
+      await refreshListSafe(l.id);
+    }
   });
 
-  // Channel subtabs (Todos / Grupos / Favoritos / Recientes)
-  document.querySelectorAll('[data-chtab]').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.chTab = b.dataset.chtab;
-      state.selectedGroup = 'Todos';
-      syncSubtabs();
-      renderChannelGroups();
-      renderChannels();
-    });
-  });
-
-  document.getElementById('refreshActivePlaylistBtn').addEventListener('click', () => {
-    const pl = getActivePlaylist();
-    if (pl) refreshPlaylistById(pl.id);
-  });
-
-  // Live player controls
+  // Player controls
   document.getElementById('playFirstChannelBtn').addEventListener('click', () => {
-    if (state.visibleChannels.length) selectChannel(state.visibleChannels[0]);
+    if (state.filteredChannels.length) selectChannel(state.filteredChannels[0]);
   });
   document.getElementById('prevChannelBtn').addEventListener('click', () => zapChannel(-1));
   document.getElementById('nextChannelBtn').addEventListener('click', () => zapChannel(1));
   document.getElementById('favChannelBtn').addEventListener('click', toggleFavChannel);
-  document.getElementById('proxyToggleBtn').addEventListener('click', async () => {
-    state.settings.proxyMode = state.settings.proxyMode === 'always' ? 'auto' : 'always';
-    applyAppearance();
-    await persistSettings();
+  document.getElementById('proxyToggleBtn').addEventListener('click', () => {
+    state.forceProxy = !state.forceProxy;
+    document.getElementById('proxyToggleBtn').textContent = state.forceProxy ? 'Proxy: Forzado' : 'Proxy: Auto';
     if (state.currentChannel) selectChannel(state.currentChannel);
   });
   document.getElementById('fullscreenLiveBtn').addEventListener('click', () => {
@@ -909,93 +959,69 @@ async function init() {
     else box.requestFullscreen && box.requestFullscreen().catch(() => {});
   });
 
-  // Add Playlist modal triggers & tabs
-  ['openAddPlaylistTopBtn', 'openAddPlaylistSideBtn', 'openAddPlaylistViewBtn'].forEach((id) => {
-    document.getElementById(id).addEventListener('click', () => openAddPlaylistModal('url'));
+  // Confirmation modal actions
+  document.getElementById('closeConfirmBtn').addEventListener('click', closeConfirmModal);
+  document.getElementById('cancelConfirmBtn').addEventListener('click', closeConfirmModal);
+  document.getElementById('confirmModal').addEventListener('click', (e) => {
+    if (e.target.id === 'confirmModal') closeConfirmModal();
   });
-  document.getElementById('closeAddPlaylistBtn').addEventListener('click', closeAddPlaylistModal);
-  document.getElementById('addPlaylistModal').addEventListener('click', (e) => {
-    if (e.target.id === 'addPlaylistModal') closeAddPlaylistModal();
-  });
-  document.querySelectorAll('[data-addtab]').forEach((b) => {
-    b.addEventListener('click', () => switchAddTab(b.dataset.addtab));
-  });
-
-  document.getElementById('fillM3uClBtn').addEventListener('click', () => {
-    document.getElementById('addUrlName').value = 'Chile m3u.cl';
-    document.getElementById('addUrlHref').value = 'https://www.m3u.cl/lista/CL.m3u';
+  document.getElementById('acceptConfirmBtn').addEventListener('click', async () => {
+    const fn = state.pendingConfirmAction;
+    closeConfirmModal();
+    if (typeof fn === 'function') await fn();
   });
 
-  // Add by URL
-  document.getElementById('addUrlForm').addEventListener('submit', async (e) => {
+  // Add Custom M3U / Xtream modal
+  const qModal = document.getElementById('quickM3uModal');
+  const openAddCustom = () => qModal.classList.remove('hidden');
+  document.getElementById('quickAddM3uBtn').addEventListener('click', openAddCustom);
+  document.getElementById('openCustomM3uBtn').addEventListener('click', openAddCustom);
+  document.getElementById('openAddUrlBtn').addEventListener('click', openAddCustom);
+  document.getElementById('closeQuickM3uBtn').addEventListener('click', () => qModal.classList.add('hidden'));
+  qModal.addEventListener('click', (e) => { if (e.target.id === 'quickM3uModal') qModal.classList.add('hidden'); });
+
+  document.querySelectorAll('[data-addmode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const mode = b.dataset.addmode;
+      document.querySelectorAll('[data-addmode]').forEach((x) => x.classList.toggle('active', x === b));
+      document.getElementById('quickM3uForm').classList.toggle('hidden', mode !== 'm3u');
+      document.getElementById('quickXtreamForm').classList.toggle('hidden', mode !== 'xtream');
+    });
+  });
+
+  document.getElementById('quickM3uForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const name = document.getElementById('addUrlName').value.trim();
-    const url = document.getElementById('addUrlHref').value.trim();
-    showToast(`Descargando "${name}"...`);
+    const name = document.getElementById('quickM3uName').value.trim();
+    const url = document.getElementById('quickM3uUrl').value.trim();
+    const raw = document.getElementById('quickM3uRaw').value.trim();
+    if (!url && !raw) return showToast('Ingresa una URL o pega texto #EXTM3U.');
+
+    const id = 'custom_' + Date.now();
+    let channels = [];
     try {
-      const channels = await fetchM3uFromUrl(url, name);
-      await addAndPersistPlaylist({ name, type: 'url', url, channels });
+      if (raw) {
+        channels = parseM3U(raw, name, id);
+      } else {
+        showToast(`Descargando "${name}"...`);
+        channels = await fetchM3uFromUrl(url, name, id);
+      }
+      if (!channels.length) return showToast('No se encontraron canales válidos.');
+      const rec = { id, name, region: 'Personalizada', type: raw ? 'text' : 'url', url, active: true, channels, updatedAt: Date.now() };
+      await savePlaylist(rec);
+      state.savedLists.set(id, rec);
+      updateActiveListsBadge();
+      renderLiveFilterControls();
+      renderChannels();
+      if (state.view === 'sources') renderSourcesView();
+      qModal.classList.add('hidden');
       e.target.reset();
-      closeAddPlaylistModal();
-      switchView('live');
+      showToast(`💾 "${name}" guardada y activada (${channels.length} canales).`);
     } catch (err) {
       showToast(`No se pudo cargar: ${err.message}`);
     }
   });
 
-  // Add by File
-  document.getElementById('addFileInput').addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    state.pickedFileText = await file.text();
-    state.pickedFileName = file.name.replace(/\.(m3u8?|txt)$/i, '');
-    document.getElementById('addFilePickedName').textContent = `Archivo listo: ${file.name}`;
-    if (!document.getElementById('addFileName').value.trim()) {
-      document.getElementById('addFileName').value = state.pickedFileName;
-    }
-  });
-  document.getElementById('addFileForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!state.pickedFileText) return showToast('Elige primero un archivo .m3u o .m3u8.');
-    const name = document.getElementById('addFileName').value.trim() || state.pickedFileName || 'Mi archivo M3U';
-    const channels = parseM3U(state.pickedFileText, name);
-    if (!channels.length) return showToast('No se encontraron canales válidos en el archivo.');
-    await addAndPersistPlaylist({ name, type: 'file', channels });
-    state.pickedFileText = null;
-    document.getElementById('addFilePickedName').textContent = 'Ningún archivo seleccionado';
-    e.target.reset();
-    closeAddPlaylistModal();
-    switchView('live');
-  });
-
-  // Add by Text (#EXTM3U or 1 URL per line)
-  document.getElementById('addTextForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('addTextName').value.trim();
-    const raw = document.getElementById('addTextRaw').value.trim();
-    let channels = parseM3U(raw, name);
-    if (!channels.length) {
-      // Permitir pegar URLs sueltas (una por línea)
-      const urls = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^https?:\/\//i.test(l));
-      channels = urls.map((u, i) => ({
-        id: `raw-${i + 1}`,
-        name: `${name} ${i + 1}`,
-        group: 'General',
-        logo: '',
-        source: name,
-        url: u,
-        uid: `${name}|${u}`,
-      }));
-    }
-    if (!channels.length) return showToast('Pega una lista #EXTM3U o al menos una URL http(s).');
-    await addAndPersistPlaylist({ name, type: 'text', channels });
-    e.target.reset();
-    closeAddPlaylistModal();
-    switchView('live');
-  });
-
-  // Add by Xtream Codes
-  document.getElementById('addXtreamForm').addEventListener('submit', async (e) => {
+  document.getElementById('quickXtreamForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('xtName').value.trim();
     const server = document.getElementById('xtServer').value.trim();
@@ -1003,69 +1029,106 @@ async function init() {
     const password = document.getElementById('xtPass').value.trim();
     showToast(`Conectando con ${name}...`);
     try {
-      const pl = await fetchXtreamLivePlaylist({ name, server, username, password, ua: state.settings.ua });
-      await addAndPersistPlaylist(pl);
+      const pl = await fetchXtreamLivePlaylist({ name, server, username, password, ua: getOwnServerConfig().ua });
+      const id = 'xt_' + Date.now();
+      const rec = { ...pl, id, region: 'Personalizada', active: true, updatedAt: Date.now() };
+      await savePlaylist(rec);
+      state.savedLists.set(id, rec);
+      updateActiveListsBadge();
+      renderLiveFilterControls();
+      renderChannels();
+      if (state.view === 'sources') renderSourcesView();
+      qModal.classList.add('hidden');
       e.target.reset();
-      closeAddPlaylistModal();
-      switchView('live');
+      showToast(`💾 "${name}" conectada y guardada (${rec.channels.length} canales).`);
     } catch (err) {
       showToast(err.message || 'No se pudo conectar con Xtream.');
     }
   });
 
-  // Add Single Channel modal
-  const chModal = document.getElementById('addChannelModal');
-  document.getElementById('addSingleChannelBtn').addEventListener('click', () => chModal.classList.remove('hidden'));
-  document.getElementById('closeAddChannelBtn').addEventListener('click', () => chModal.classList.add('hidden'));
-  document.getElementById('addChannelForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('newChName').value.trim();
-    const group = document.getElementById('newChGroup').value.trim() || 'General';
-    const url = document.getElementById('newChUrl').value.trim();
-    const logo = document.getElementById('newChLogo').value.trim();
-    const pl = getActivePlaylist() || { name: 'Mis Canales', type: 'text', channels: [] };
-    const newCh = { id: 'ch_' + Date.now(), name, group, url, logo, source: pl.name, uid: `${name}|${url}` };
-    const updated = { ...pl, channels: [newCh, ...(pl.channels || [])] };
-    await addAndPersistPlaylist(updated);
-    e.target.reset();
-    chModal.classList.add('hidden');
+  // File .m3u upload
+  document.getElementById('m3uFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const text = await file.text();
+    const name = file.name.replace(/\.(m3u8?|txt)$/i, '');
+    const id = 'file_' + Date.now();
+    const channels = parseM3U(text, name, id);
+    if (!channels.length) return showToast('No se encontraron canales válidos en el archivo.');
+    const rec = { id, name, region: 'Personalizada', type: 'file', active: true, channels, updatedAt: Date.now() };
+    await savePlaylist(rec);
+    state.savedLists.set(id, rec);
+    updateActiveListsBadge();
+    renderLiveFilterControls();
+    renderChannels();
+    renderSourcesView();
+    showToast(`💾 Archivo "${file.name}" guardado (${channels.length} canales).`);
+    e.target.value = '';
   });
 
-  // Save Favorites as permanent playlist
-  document.getElementById('saveFavoritesAsPlaylistBtn').addEventListener('click', async () => {
-    if (!state.favorites.length) return showToast('Marca primero algunos canales como Favorito.');
-    await addAndPersistPlaylist({
-      id: 'pl_favorites',
-      name: '⭐ Mis Canales Favoritos',
-      type: 'favorites',
-      channels: [...state.favorites],
+  // Own Server & Poster Pro settings
+  const ownCfg = getOwnServerConfig();
+  const ppCfg = getPosterProConfig();
+  document.getElementById('ownServerUrl').value = ownCfg.server || '';
+  document.getElementById('ownServerUa').value = ownCfg.ua || '';
+  document.getElementById('posterProServerSelect').value = ppCfg.service || 'openposterdb';
+  document.getElementById('posterProKeyInput').value = ppCfg.key || 't0-free-rpdb';
+
+  document.getElementById('ownServerForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveOwnServerConfig({
+      server: document.getElementById('ownServerUrl').value,
+      ua: document.getElementById('ownServerUa').value,
     });
-    switchView('playlists');
+    savePosterProConfig({
+      service: document.getElementById('posterProServerSelect').value,
+      key: document.getElementById('posterProKeyInput').value,
+    });
+    syncPosterBtn();
+    showToast('💾 Ajustes guardados.');
   });
 
   // Backup Export / Import
-  document.getElementById('exportBackupBtn').addEventListener('click', handleExportBackup);
-  document.getElementById('exportBackupSettingsBtn').addEventListener('click', handleExportBackup);
+  document.getElementById('exportBackupBtn').addEventListener('click', async () => {
+    const data = await exportFullBackup();
+    downloadFile(`nexoratv-respaldo-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json');
+    showToast(`💾 Respaldo exportado (${data.playlists.length} listas).`);
+  });
   document.getElementById('importBackupInput').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
       const json = JSON.parse(await file.text());
-      const count = await importFullBackup(json);
-      state.favorites = await getMeta('favorites', []);
-      state.recents = await getMeta('recents', []);
+      await importFullBackup(json);
+      const reloaded = await getAllPlaylists();
+      state.savedLists.clear();
+      for (const pl of reloaded) state.savedLists.set(pl.id, { ...pl, active: pl.active !== false });
+      state.favChannels = await getMeta('favorites', []);
       state.favMedia = await getMeta('favMedia', []);
-      await reloadPlaylistsFromDb();
-      showToast(`✓ Respaldo importado (${count} listas guardadas).`);
+      updateActiveListsBadge();
+      renderLiveFilterControls();
+      renderChannels();
+      renderFavorites();
+      showToast('✓ Respaldo importado y guardado.');
     } catch (err) {
-      showToast(err.message || 'No se pudo importar el respaldo.');
+      showToast(err.message || 'Archivo de respaldo inválido.');
     }
     e.target.value = '';
   });
 
   // VOD controls
+  document.getElementById('moviesSortSelect').addEventListener('change', (e) => {
+    state.moviesSort = e.target.value;
+    renderVodGrid('movies', state.movies);
+  });
+  document.getElementById('seriesSortSelect').addEventListener('change', (e) => {
+    state.seriesSort = e.target.value;
+    renderVodGrid('series', state.series);
+  });
   document.getElementById('moviesLoadMore').addEventListener('click', () => loadVodSection('movies', true));
   document.getElementById('seriesLoadMore').addEventListener('click', () => loadVodSection('series', true));
+  document.getElementById('kidsLoadMore').addEventListener('click', () => loadVodSection('kids', true));
+
   const syncPosterBtn = () => {
     const on = getPosterProConfig().service !== 'off';
     const btn = document.getElementById('moviesPosterToggle');
@@ -1079,31 +1142,11 @@ async function init() {
     syncPosterBtn();
     if (state.movies.length) renderVodGrid('movies', state.movies);
   });
+
   document.getElementById('closeVodBtn').addEventListener('click', closeVodModal);
   document.getElementById('vodFavBtn').addEventListener('click', toggleFavVod);
   document.getElementById('vodModal').addEventListener('click', (e) => {
     if (e.target.id === 'vodModal') closeVodModal();
-  });
-
-  // Settings form
-  document.getElementById('settingsForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    state.settings.ua = document.getElementById('setUaInput').value.trim();
-    state.settings.proxyMode = document.getElementById('setProxyMode').value;
-    savePosterProConfig({
-      service: document.getElementById('setPosterService').value,
-      key: document.getElementById('setPosterKey').value,
-    });
-    await persistSettings();
-    applyAppearance();
-    syncPosterBtn();
-    showToast('💾 Ajustes guardados.');
-  });
-  document.getElementById('clearRecentsBtn').addEventListener('click', async () => {
-    state.recents = [];
-    await setMeta('recents', []);
-    if (state.chTab === 'recents') renderChannels();
-    showToast('Historial de recientes limpiado.');
   });
 
   // Global search
@@ -1115,9 +1158,11 @@ async function init() {
     if (state.view === 'live') renderChannels();
     else if (state.view === 'movies') renderVodGrid('movies', state.movies);
     else if (state.view === 'series') renderVodGrid('series', state.series);
+    else if (state.view === 'kids') renderVodGrid('kids', state.kids);
+    else if (state.view === 'sources') renderSourcesView();
   });
   searchInput.addEventListener('keydown', async (e) => {
-    if (e.key === 'Enter' && (state.view === 'movies' || state.view === 'series')) {
+    if (e.key === 'Enter' && (state.view === 'movies' || state.view === 'series' || state.view === 'kids')) {
       const q = state.search.trim();
       if (!q) return;
       const grid = document.getElementById(state.view + 'Grid');
@@ -1126,7 +1171,7 @@ async function init() {
         const found = await searchArchive(q);
         renderVodGrid(state.view, found);
       } catch (_) {
-        showToast('Error al buscar películas.');
+        showToast('Error al buscar.');
       }
     }
   });
@@ -1137,21 +1182,16 @@ async function init() {
     if (state.view === 'live') renderChannels();
     else if (state.view === 'movies') renderVodGrid('movies', state.movies);
     else if (state.view === 'series') renderVodGrid('series', state.series);
+    else if (state.view === 'kids') renderVodGrid('kids', state.kids);
+    else if (state.view === 'sources') renderSourcesView();
   });
 
-  // Command Palette (Ctrl+K)
-  document.getElementById('openPaletteBtn').addEventListener('click', openPalette);
-  document.getElementById('closePaletteBtn').addEventListener('click', closePalette);
-  document.getElementById('paletteModal').addEventListener('click', (e) => {
-    if (e.target.id === 'paletteModal') closePalette();
-  });
-  document.getElementById('paletteInput').addEventListener('input', (e) => renderPaletteResults(e.target.value));
-
-  // Keyboard / TV Remote Shortcuts
+  // Keyboard / TV Remote shortcuts
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      openPalette();
+      searchInput.focus();
+      searchInput.select();
       return;
     }
     const tag = (document.activeElement && document.activeElement.tagName) || '';
@@ -1159,9 +1199,8 @@ async function init() {
 
     if (e.key === 'Escape') {
       closeVodModal();
-      closeAddPlaylistModal();
-      closePalette();
-      chModal.classList.add('hidden');
+      closeConfirmModal();
+      qModal.classList.add('hidden');
       return;
     }
     if (state.view === 'live' && document.getElementById('vodModal').classList.contains('hidden')) {
