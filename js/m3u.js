@@ -76,16 +76,27 @@ export async function fetchTextWithFallback(url, userAgent = '') {
   return await proxied.text();
 }
 
-export async function loadPresetChannels(presetKey = 'chile') {
+const presetCache = new Map();
+const PRESET_TTL_MS = 3 * 60 * 1000;
+
+export async function loadPresetChannels(presetKey = 'chile', { force = false } = {}) {
   const preset = M3U_PRESETS[presetKey];
   if (!preset) return [];
+  const cached = presetCache.get(presetKey);
+  if (!force && cached && Date.now() - cached.at < PRESET_TTL_MS) {
+    return cached.list;
+  }
   const ownCfg = getOwnServerConfig();
 
   for (const url of preset.urls) {
     try {
       const text = await fetchTextWithFallback(url, ownCfg.ua);
       const list = parseM3U(text, preset.name);
-      if (list.length) return list.slice(0, 350);
+      if (list.length) {
+        const sliced = list.slice(0, 350);
+        presetCache.set(presetKey, { at: Date.now(), list: sliced });
+        return sliced;
+      }
     } catch (_) {
       // Prueba siguiente URL del preset
     }

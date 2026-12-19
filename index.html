@@ -89,6 +89,7 @@
               <div class="source-pills" id="m3uPresetPills">
                 <button class="pill active" data-m3u-preset="chile">🇨🇱 Chile</button>
                 <button class="pill" data-m3u-preset="espanol">🌎 Español</button>
+                <button class="pill" data-m3u-preset="plugins">🔌 Plugins</button>
                 <button class="pill" data-m3u-preset="custom">⭐ Mis M3U</button>
               </div>
               <div class="group-bar" id="channelGroupPills"></div>
@@ -142,7 +143,7 @@
         <div class="section-header">
           <div>
             <h1 class="section-title">Películas</h1>
-            <p class="section-sub">Catálogo en vivo de Internet Archive con pósters mejorados por Poster Pro</p>
+            <p class="section-sub">Catálogo en vivo conectado por protocolo (Internet Archive + Poster Pro + plugins)</p>
           </div>
           <div class="section-controls">
             <button id="moviesPosterToggle" class="pill active" type="button">Poster Pro: ON</button>
@@ -201,9 +202,27 @@
       <main id="view-sources" class="view">
         <div class="section-header">
           <div>
-            <h1 class="section-title">Listas y Fuentes</h1>
-            <p class="section-sub">Agrega tus listas M3U, conecta tu servidor propio o explora el directorio de plugins</p>
+            <h1 class="section-title">Listas y Plugins</h1>
+            <p class="section-sub">Instala plugins reales con permiso transparente, agrega listas M3U o conecta tu servidor</p>
           </div>
+          <div class="section-controls">
+            <button id="openProtocolBtn" class="btn btn-soft" type="button">Protocolo y Puertas</button>
+          </div>
+        </div>
+
+        <!-- Installed Plugins (Active Protocol Runtime) -->
+        <div class="card" style="margin-bottom:16px">
+          <div class="section-header" style="margin:0">
+            <div>
+              <h3>Plugins instalados en nexoratv</h3>
+              <p class="muted">Cada plugin declara sus puertas (<code>provides</code> / <code>consumes</code>), hosts y ajustes propios.</p>
+            </div>
+            <form id="installByRepoForm" class="repo-install-form">
+              <input id="installRepoInput" type="text" placeholder="usuario/repositorio (ej. efraynns-stack/Kinoiptv)" required />
+              <button type="submit" class="btn btn-primary">Instalar</button>
+            </form>
+          </div>
+          <div id="installedPluginsGrid" class="plugins-grid"></div>
         </div>
 
         <div class="sources-top-grid">
@@ -228,7 +247,7 @@
           <!-- Own Server & Poster Pro Card -->
           <div class="card">
             <h3>Tu Servidor y Poster Pro</h3>
-            <p class="muted">Configuración compatible con <code>kino-plugin-own-server</code> y <code>kino-plugin-poster-pro</code>.</p>
+            <p class="muted">Ajustes rápidos de los proveedores integrados <code>own-server</code> y <code>poster-pro</code>.</p>
             <form id="ownServerForm" class="stack-form">
               <input id="ownServerUrl" type="url" placeholder="URL servidor (Jellyfin / Emby / NAS: http://192.168.1.10:8096)" />
               <div class="form-row">
@@ -252,7 +271,7 @@
         <div class="directory-section">
           <div class="section-header compact">
             <div>
-              <h2 class="sub-heading">Directorio de Listas y Plugins (<code>kinotvapp/kino-plugins</code>)</h2>
+              <h2 class="sub-heading">Directorio comunitario (<code>kinotvapp/kino-plugins</code>)</h2>
               <p class="section-sub" id="pluginsStatsText">Cargando índice en vivo...</p>
             </div>
             <div class="pill-row" id="pluginCatPills"></div>
@@ -308,6 +327,69 @@
           <button type="button" id="loadChileM3uClBtn" class="btn btn-soft">Probar m3u.cl Chile</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Consent Sheet Modal (Protocol Install Gate) -->
+  <div id="consentModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card small">
+      <div class="modal-head">
+        <div>
+          <span class="modal-badge">Hoja de consentimiento</span>
+          <h2 id="consentTitle">Instalar plugin</h2>
+        </div>
+        <button id="closeConsentBtn" class="btn btn-soft" type="button">✕</button>
+      </div>
+      <div id="consentBody" class="consent-body"></div>
+      <div class="form-row" style="margin-top:6px">
+        <button id="cancelConsentBtn" class="btn btn-soft" type="button">Cancelar</button>
+        <button id="confirmConsentBtn" class="btn btn-primary" type="button">Aprobar e Instalar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic Plugin Settings Modal -->
+  <div id="pluginSettingsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card small">
+      <div class="modal-head">
+        <div>
+          <span class="modal-badge">Ajustes del plugin</span>
+          <h2 id="pluginSettingsTitle">Configurar</h2>
+        </div>
+        <button id="closePluginSettingsBtn" class="btn btn-soft" type="button">✕</button>
+      </div>
+      <form id="pluginSettingsForm" class="stack-form"></form>
+    </div>
+  </div>
+
+  <!-- Protocol Doors & Live Inspector Modal -->
+  <div id="protocolModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="modal-badge">Protocolo entre plugins</span>
+          <h2>Puertas activas, Flujos y Pruebas</h2>
+        </div>
+        <button id="closeProtocolBtn" class="btn btn-soft" type="button">✕ Cerrar</button>
+      </div>
+      <p class="muted">Cumple las reglas del protocolo (límite 64 KB, 30 llamadas/10 s, timeout 10 s, validación de tipos <code>in</code>/<code>out</code>, <code>role: "resolver"</code> y flujos en vivo).</p>
+      <div id="protocolDoorsList" class="plugins-grid"></div>
+      <div class="card">
+        <h3>Probar una llamada de protocolo</h3>
+        <div class="form-row">
+          <select id="protoDoorSelect" aria-label="Seleccionar puerta y llamada"></select>
+          <input id="protoArgInput" type="text" value='{"kind":"movies","page":1,"rows":4}' placeholder='Argumento JSON (ej. {"q":"chaplin"})' />
+          <button id="protoRunBtn" class="btn btn-primary" type="button">Ejecutar llamada</button>
+        </div>
+        <pre id="protoOutput" class="proto-output">Elige una puerta y pulsa Ejecutar llamada para ver la respuesta validada.</pre>
+      </div>
+      <div class="card">
+        <div class="section-header" style="margin:0">
+          <h3>Actividad reciente del protocolo</h3>
+          <button id="protoStreamToggleBtn" class="btn btn-soft" type="button">Flujo Destacados: OFF</button>
+        </div>
+        <div id="protoLogList" class="proto-log"></div>
+      </div>
     </div>
   </div>
 
