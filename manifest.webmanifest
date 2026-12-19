@@ -1,0 +1,17 @@
+{
+  "name": "nexoratv",
+  "short_name": "nexoratv",
+  "description": "Reproductor IPTV liviano: TV en vivo, listas M3U/Xtream guardadas, favoritos, películas y series.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    {
+      "src": "assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
