@@ -1,5 +1,5 @@
-// Módulo Internet Archive para nexoratv
-// Basado en la lógica de kinotvapp/kino-plugin-archive (Apache-2.0)
+// Módulo Internet Archive potenciado para nexoratv
+// Soporta filtro por década/año, orden por más recientes y búsqueda rápida sin quedar atrapado solo en cine antiguo.
 
 const BASE = 'https://archive.org';
 const FIELDS = ['identifier', 'title', 'year', 'description', 'subject'];
@@ -10,17 +10,25 @@ const FORMAT_RANK = ['h.264 hd', 'h.264', 'mpeg4', '512kb mpeg4'];
 
 const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const MOVIES_FILTER = 'mediatype:(movies) AND ' + PLAYABLE;
-const PUBLIC_DOMAIN = '(licenseurl:(*publicdomain*) OR (year:[1900 TO 1963] AND -licenseurl:[* TO *]))';
 const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx)';
-const CURATED = ' AND ' + MOVIES_FILTER + ' AND ' + PUBLIC_DOMAIN + ' AND ' + NOT_ADULT;
 
-export const ARCHIVE_QUERIES = {
-  movies: 'collection:(feature_films)' + CURATED,
-  series: 'collection:(classic_tv)' + CURATED,
-  kids: 'collection:(animationandcartoons)' + CURATED,
+const BASE_COLLECTIONS = {
+  movies: 'collection:(feature_films)',
+  series: 'collection:(classic_tv OR television)',
+  kids: 'collection:(animationandcartoons)',
 };
 
-// ImDb IDs conocidos para títulos clásicos populares (enriquecidos por Poster Pro)
+export const YEAR_FILTERS = {
+  all: { label: 'Todos los años', query: '' },
+  '2020s': { label: '2020 – 2026', query: 'AND year:[2020 TO 2026]' },
+  '2010s': { label: '2010 – 2019', query: 'AND year:[2010 TO 2019]' },
+  '2000s': { label: '2000 – 2009', query: 'AND year:[2000 TO 2009]' },
+  '1990s': { label: '1990 – 1999', query: 'AND year:[1990 TO 1999]' },
+  '1980s': { label: '1980 – 1989', query: 'AND year:[1980 TO 1989]' },
+  '1970s': { label: '1970 – 1979', query: 'AND year:[1970 TO 1979]' },
+  classic: { label: 'Clásicas (< 1970)', query: 'AND year:[1900 TO 1969]' },
+};
+
 const KNOWN_IMDB = {
   night_of_the_living_dead: 'tt0063350',
   Charade1963: 'tt0056923',
@@ -55,13 +63,18 @@ function toCard(doc, kind) {
     kind,
     imdbId: KNOWN_IMDB[id] || null,
     poster: `${BASE}/services/img/${encodeURIComponent(id)}`,
-    overview: desc ? desc.slice(0, 360) : 'Disponible gratis en dominio público vía Internet Archive.',
+    overview: desc ? desc.slice(0, 320) : 'Disponible en Internet Archive.',
+    sourceTag: 'Archive',
   };
 }
 
-export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24) {
-  const query = ARCHIVE_QUERIES[kind] || ARCHIVE_QUERIES.movies;
-  const res = await fetch(advancedUrl(query, rows, page));
+export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'newest' } = {}) {
+  const col = BASE_COLLECTIONS[kind] || BASE_COLLECTIONS.movies;
+  const yearClause = (YEAR_FILTERS[year] && YEAR_FILTERS[year].query) || '';
+  const query = `${col} AND ${MOVIES_FILTER} ${yearClause} AND ${NOT_ADULT}`.trim();
+  const sortExpr = sort === 'newest' ? 'year desc' : sort === 'added' ? 'addeddate desc' : 'downloads desc';
+
+  const res = await fetch(advancedUrl(query, rows, page, sortExpr));
   if (!res.ok) throw new Error('Internet Archive respondió ' + res.status);
   const data = await res.json();
   if (!data.response || !Array.isArray(data.response.docs)) return [];
@@ -70,17 +83,18 @@ export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 2
     .map((d) => toCard(d, kind));
 }
 
-export async function searchArchive(rawQuery, rows = 24) {
+export async function searchArchive(rawQuery, rows = 28, { kind = 'movies', year = 'all' } = {}) {
   const clean = String(rawQuery || '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim();
   if (!clean) return [];
-  const q = `title:(${clean}) AND ${MOVIES_FILTER} AND ${NOT_ADULT}`;
-  const res = await fetch(advancedUrl(q, rows, 1));
+  const yearClause = (YEAR_FILTERS[year] && YEAR_FILTERS[year].query) || '';
+  const q = `(title:(${clean}) OR subject:(${clean})) AND ${MOVIES_FILTER} ${yearClause} AND ${NOT_ADULT}`;
+  const res = await fetch(advancedUrl(q, rows, 1, 'downloads desc'));
   if (!res.ok) throw new Error('Error al buscar en Internet Archive');
   const data = await res.json();
   if (!data.response || !Array.isArray(data.response.docs)) return [];
   return data.response.docs
     .filter((d) => VALID_ID.test(d.identifier))
-    .map((d) => toCard(d, 'movies'));
+    .map((d) => toCard(d, kind));
 }
 
 function naturalSort(a, b) {
