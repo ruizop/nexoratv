@@ -4,7 +4,8 @@
 
 const OWN_SERVER_KEY = 'nexoratv_own_server_v1';
 
-// Catálogo completo de listas: SOLO Chile viene activada por defecto; el resto se activa/desactiva con confirmación.
+// Catálogo auditado (12 listas vigentes con HTTP 200, CORS abierto y streams HTTPS verificados).
+// SOLO Chile viene activada por defecto; las demás se activan/desactivan con confirmación.
 export const CURATED_M3U_LISTS = [
   {
     id: 'cl_abierta',
@@ -12,22 +13,13 @@ export const CURATED_M3U_LISTS = [
     region: 'Chile',
     desc: 'Canales nacionales y regionales de Chile en vivo (activada por defecto).',
     url: 'https://iptv-org.github.io/iptv/countries/cl.m3u',
-    fallbackUrl: 'https://www.m3u.cl/lista/CL.m3u',
     defaultActive: true,
-  },
-  {
-    id: 'cl_m3ucl',
-    name: '🇨🇱 Chile Alternativa (m3u.cl)',
-    region: 'Chile',
-    desc: 'Lista comunitaria chilena m3u.cl (ideal si usas Vercel con proxy).',
-    url: 'https://www.m3u.cl/lista/CL.m3u',
-    defaultActive: false,
   },
   {
     id: 'latam_spa',
     name: '🌎 TV en Español (Latam y España)',
     region: 'Internacional',
-    desc: 'Gran directorio abierto de canales en español.',
+    desc: 'Directorio abierto de canales en español (streams HTTPS verificados).',
     url: 'https://iptv-org.github.io/iptv/languages/spa.m3u',
     defaultActive: false,
   },
@@ -265,7 +257,12 @@ export async function fetchM3uFromUrl(url, sourceName = 'M3U', listId = 'custom'
       }
 
       if (text) {
-        const channels = parseM3U(text, sourceName, listId);
+        let channels = parseM3U(text, sourceName, listId);
+        // En páginas HTTPS (como GitHub Pages), los navegadores bloquean streams http:// por contenido mixto
+        if (typeof location !== 'undefined' && location.protocol === 'https:') {
+          const httpsOnly = channels.filter((c) => /^https:\/\//i.test(c.url));
+          if (httpsOnly.length) channels = httpsOnly;
+        }
         if (channels.length) return channels.slice(0, 400);
       }
     } catch (err) {

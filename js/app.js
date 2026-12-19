@@ -189,8 +189,13 @@ function closeConfirmModal() {
 }
 
 // ---- Active Lists & Badges ----
+const CURATED_IDS = new Set(CURATED_M3U_LISTS.map((c) => c.id));
+const REMOVED_LEGACY_IDS = new Set(['cl_m3ucl']);
+
 function getActiveLists() {
-  return [...state.savedLists.values()].filter((l) => l.active);
+  return [...state.savedLists.values()].filter(
+    (l) => l && l.active === true && Array.isArray(l.channels) && l.channels.length > 0
+  );
 }
 
 function getAllActiveChannels() {
@@ -207,14 +212,18 @@ function getAllActiveChannels() {
 }
 
 function updateActiveBadges() {
-  const totalActive = getActiveLists().length + state.activePluginIds.size;
+  const activeTvLists = getActiveLists();
+  const activeCount = activeTvLists.length;
   const badge = document.getElementById('activeListsNavBadge');
-  if (badge) badge.textContent = String(totalActive);
+  if (badge) badge.textContent = String(activeCount);
+
+  const tvCountSpan = document.getElementById('tvListsCountSpan');
+  if (tvCountSpan) tvCountSpan.textContent = String(CURATED_M3U_LISTS.length);
 
   const sum = document.getElementById('listsSummaryText');
   if (sum) {
     const chCount = getAllActiveChannels().length;
-    sum.textContent = `${getActiveLists().length} lista(s) TV activas · ${chCount} canales guardados`;
+    sum.textContent = `${activeCount} lista${activeCount === 1 ? '' : 's'} TV activa${activeCount === 1 ? '' : 's'} · ${chCount} canales guardados`;
   }
 }
 
@@ -448,50 +457,71 @@ async function persistAllState(explicitFeedback = false) {
 }
 
 // ---- TV LISTS TOGGLE (WITH CONFIRMATION) ----
-async function activateList(def) {
-  const existing = state.savedLists.get(def.id);
-  showToast(`Activando ${def.name}...`);
-  let channels = existing?.channels || [];
+const busyLists = new Set();
 
-  if (!channels.length && def.url) {
-    try {
-      channels = await fetchM3uFromUrl(def.url, def.name, def.id, def.fallbackUrl || '');
-    } catch (err) {
-      showToast(`No se pudo descargar ${def.name}: ${err.message}`);
+async function activateList(def) {
+  if (busyLists.has(def.id)) return;
+  busyLists.add(def.id);
+  try {
+    const existing = state.savedLists.get(def.id);
+    showToast(`Activando ${def.name}...`);
+    let channels = existing?.channels || [];
+
+    if (!channels.length && def.url) {
+      try {
+        channels = await fetchM3uFromUrl(def.url, def.name, def.id, def.fallbackUrl || '');
+      } catch (err) {
+        showToast(`No se pudo descargar ${def.name}: ${err.message}`);
+        return;
+      }
+    }
+
+    if (!channels.length) {
+      showToast(`${def.name} no devolvió canales disponibles.`);
       return;
     }
+
+    const record = {
+      ...(existing || {}),
+      id: def.id,
+      name: def.name,
+      region: def.region || existing?.region || 'Personalizada',
+      desc: def.desc || existing?.desc || '',
+      type: def.type || existing?.type || 'url',
+      url: def.url || existing?.url || '',
+      xtream: def.xtream || existing?.xtream || null,
+      active: true,
+      channels,
+      updatedAt: Date.now(),
+    };
+
+    await savePlaylist(record);
+    state.savedLists.set(record.id, record);
+    updateActiveBadges();
+    renderLiveFilterControls();
+    renderChannels();
+    renderSourcesView();
+    showToast(`✓ ${record.name} activada y guardada (${channels.length} canales).`);
+  } finally {
+    busyLists.delete(def.id);
   }
-
-  const record = {
-    ...(existing || {}),
-    id: def.id,
-    name: def.name,
-    region: def.region || existing?.region || 'Personalizada',
-    desc: def.desc || existing?.desc || '',
-    type: def.type || existing?.type || 'url',
-    url: def.url || existing?.url || '',
-    fallbackUrl: def.fallbackUrl || existing?.fallbackUrl || '',
-    xtream: def.xtream || existing?.xtream || null,
-    active: true,
-    channels,
-    updatedAt: Date.now(),
-  };
-
-  await savePlaylist(record);
-  state.savedLists.set(record.id, record);
-  updateActiveBadges();
-  renderLiveFilterControls();
-  renderChannels();
-  renderSourcesView();
-  showToast(`✓ ${record.name} activada y guardada (${channels.length} canales).`);
 }
 
 async function deactivateList(id) {
   const existing = state.savedLists.get(id);
   if (!existing) return;
-  const updated = { ...existing, active: false, updatedAt: Date.now() };
-  await savePlaylist(updated);
-  state.savedLists.set(id, updated);
+
+  if (CURATED_IDS.has(id)) {
+    // Eliminar la lista curada desactivada de IndexedDB: ahorra espacio y garantiza contador exacto
+    await deletePlaylist(id);
+    state.savedLists.delete(id);
+  } else {
+    const updated = { ...existing, active: false, updatedAt: Date.now() };
+    await savePlaylist(updated);
+    state.savedLists.set(id, updated);
+  }
+
+  if (state.sourceFilter === id) state.sourceFilter = 'all';
   updateActiveBadges();
   renderLiveFilterControls();
   renderChannels();
@@ -1159,23 +1189,32 @@ async function init() {
 
   for (const pl of storedPlaylists) {
     if (!pl || !pl.id) continue;
-    if (String(pl.id).startsWith('pub_')) {
+    const idStr = String(pl.id);
+    if (idStr.startsWith('pub_') || idStr.startsWith('pl_') || REMOVED_LEGACY_IDS.has(idStr)) {
       deletePlaylist(pl.id).catch(() => {});
       continue;
     }
-    state.savedLists.set(pl.id, { ...pl, active: pl.active !== false });
+    if (CURATED_IDS.has(idStr) && pl.active === false) {
+      deletePlaylist(pl.id).catch(() => {});
+      continue;
+    }
+    state.savedLists.set(pl.id, { ...pl, active: pl.active === true });
   }
 
-  // Solo Chile activa por defecto
+  // En primera visita (sin ninguna lista guardada), activar y guardar solo Chile TV Abierta
   const chileDef = CURATED_M3U_LISTS[0];
-  if (!state.savedLists.has(chileDef.id)) {
+  const initializedOnce = await getMeta('initializedV2', false);
+  if (!initializedOnce && !state.savedLists.has(chileDef.id)) {
     document.getElementById('channelCountText').textContent = 'Cargando Chile TV...';
     try {
-      const channels = await fetchM3uFromUrl(chileDef.url, chileDef.name, chileDef.id, chileDef.fallbackUrl);
+      const channels = await fetchM3uFromUrl(chileDef.url, chileDef.name, chileDef.id);
       const record = { ...chileDef, type: 'url', active: true, channels, updatedAt: Date.now() };
       await savePlaylist(record);
       state.savedLists.set(record.id, record);
+      await setMeta('initializedV2', true);
     } catch (_) {}
+  } else if (!initializedOnce) {
+    await setMeta('initializedV2', true);
   }
 
   syncArchiveToggleButtons();
