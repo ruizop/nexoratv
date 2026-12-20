@@ -384,7 +384,7 @@
         <!-- 3 Clean Tabs inside Sources -->
         <div class="source-mode-tabs" role="tablist">
           <button type="button" class="pill active" data-srctab="tv">📺 Listas TV (<span id="tvListsCountSpan">12</span>)</button>
-          <button type="button" class="pill" data-srctab="plugins">🧩 Todos los Plugins (<span id="allPluginsCountSpan">226</span>)</button>
+          <button type="button" class="pill" data-srctab="plugins">🧩 Todos los Plugins (<span id="allPluginsCountSpan">246</span>)</button>
           <button type="button" class="pill" data-srctab="custom">⚙️ Mis M3U / Instalables</button>
         </div>
 
@@ -489,6 +489,18 @@
             <button id="vodFavBtn" class="btn btn-soft" type="button">♡ Mi Lista</button>
             <button id="vodFullscreenBtn" class="btn btn-primary" type="button" title="Ver en pantalla completa">⛶ Pantalla completa</button>
           </div>
+
+          <div id="vodSubWrap" class="vod-sub-bar hidden">
+            <select id="vodSubSelect" aria-label="Subtítulos disponibles">
+              <option value="">💬 Subtítulos: Desactivados</option>
+            </select>
+            <button id="vodSubSearchBtn" class="btn btn-soft" type="button" title="Buscar subtítulos por otro título en OpenSubtitles">🔍</button>
+            <label class="btn btn-soft file-btn" title="Cargar archivo .srt o .vtt desde tu equipo">
+              + .SRT
+              <input id="vodSubFileInput" type="file" accept=".srt,.vtt" hidden />
+            </label>
+          </div>
+          <p id="vodSubStatus" class="vod-sub-status hidden"></p>
 
           <div class="vod-meta">
             <p id="vodDesc" class="muted"></p>

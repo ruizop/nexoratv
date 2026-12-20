@@ -31,11 +31,22 @@ import {
   CURATED_OPEN_KIDS,
 } from './archive.js';
 import { fetchSpanishFastCatalog, fetchGlobalFastCatalog } from './vod-live.js';
+import {
+  fetchOpenSubtitles,
+  loadSubtitleAsVttBlob,
+  loadLocalSubtitleFile,
+} from './subtitles.js';
 import { fetchAllCommunityPlugins, PLUGIN_CATEGORIES } from './plugins.js';
 import { fetchRadioStations } from './radio.js';
 import { fetchThemeFromPluginRepo, applyCustomPluginTheme, clearCustomPluginTheme } from './themes.js';
 import { getEnhancedPosterUrl, getPosterProConfig, savePosterProConfig } from './poster-pro.js';
-import { playLiveStream, destroyLivePlayer, playVodVideo } from './player.js';
+import {
+  playLiveStream,
+  destroyLivePlayer,
+  playVodVideo,
+  clearSubtitleTracks,
+  applySubtitleTrack,
+} from './player.js';
 
 const THEME_KEY = 'nexoratv_theme_v1';
 
@@ -53,7 +64,7 @@ const state = {
   // Live health check map (data/health.json)
   aliveUrls: new Set(),
   deadUrls: new Set(),
-  // All community plugins (including +18, Themes, Radio)
+  // All community plugins (including +18, Themes, Radio, Stremio Subtitles)
   communityPlugins: [],
   activePluginIds: new Set(),
   customTheme: null,
@@ -84,7 +95,7 @@ const state = {
   // Sources view tabs
   srcTab: 'tv',
   listRegionFilter: 'Todas',
-  // 100% On-Demand VOD state (play, pause, seek, chapters)
+  // 100% On-Demand VOD state (play, pause, seek, chapters, subtitles)
   archiveEnabled: true,
   moviesGenre: 'spanish',
   movies: [],
@@ -102,11 +113,13 @@ const state = {
   kids: [],
   kidsPage: 1,
   kidsQuery: '',
-  // Favorites & progress
+  // Favorites, subtitles & progress
   favChannels: [],
   favMedia: [],
   progressMap: {},
   currentVod: null,
+  currentSubTracks: [],
+  subReqSeq: 0,
   pendingConfirmAction: null,
   deferredInstallPrompt: null,
 };
@@ -705,9 +718,13 @@ function requestToggleCommunityPlugin(plugin) {
       ? ' Este tema se aplicará en vivo a toda la interfaz de nexoratv.'
       : plugin.webType === 'radio'
       ? ' Habilita miles de radios chilenas y mundiales en la pestaña Radio.'
+      : plugin.webType === 'subtitles'
+      ? ' Busca y aplica subtítulos en español (.SRT -> WebVTT) automáticamente en el reproductor de Películas y Series.'
+      : plugin.webType === 'catalog'
+      ? ' Identifica películas/series (IMDb) para buscar subtítulos en español automáticamente.'
       : plugin.webReady
       ? ' Compatible directo en el navegador.'
-      : ' Nota: este plugin está pensado principalmente para la app Android; aquí quedará guardado en tu lista.';
+      : ' Nota: este plugin usa el motor nativo de Kino (Android/WebView); aquí quedará guardado en tu lista.';
 
   openConfirmModal({
     badge: plugin.adult ? '🔞 Confirmación +18' : plugin.webReady ? 'Activar plugin (Web ✓)' : 'Activar plugin',
@@ -733,6 +750,8 @@ function requestToggleCommunityPlugin(plugin) {
         }
       } else if (plugin.webType === 'radio') {
         showToast(`📻 ${plugin.name} activado — abre la pestaña Radio.`);
+      } else if (plugin.webType === 'subtitles') {
+        showToast(`💬 ${plugin.name} activo — los subtítulos en español ya corren en Películas y Series.`);
       } else {
         showToast(`✓ ${plugin.name} activado y guardado.`);
       }
@@ -1237,8 +1256,106 @@ function highlightPlayingMediaCard(activeId) {
   });
 }
 
+function renderVodSubSelect(selectedId = '') {
+  const sel = document.getElementById('vodSubSelect');
+  if (!sel) return;
+  const opts = ['<option value="">💬 Subtítulos: Desactivados</option>'];
+  for (const t of state.currentSubTracks) {
+    opts.push(`<option value="${escapeAttr(t.id)}" ${t.id === selectedId ? 'selected' : ''}>💬 ${escapeHtml(t.label)}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+}
+
+async function selectVodSubtitleById(trackId) {
+  const video = document.getElementById('vodVideo');
+  const statusEl = document.getElementById('vodSubStatus');
+  if (!trackId) {
+    clearSubtitleTracks(video);
+    if (statusEl) {
+      statusEl.textContent = 'Subtítulos desactivados.';
+      statusEl.classList.remove('hidden');
+    }
+    return;
+  }
+  const found = state.currentSubTracks.find((t) => t.id === trackId);
+  if (!found) return;
+  if (statusEl) {
+    statusEl.textContent = `Cargando subtítulo: ${found.label}...`;
+    statusEl.classList.remove('hidden');
+  }
+  try {
+    const blobUrl = found.blobUrl || (await loadSubtitleAsVttBlob(found.url));
+    found.blobUrl = blobUrl;
+    applySubtitleTrack(video, { blobUrl, label: found.label, lang: found.lang || 'es' });
+    if (statusEl) {
+      statusEl.textContent = `✓ Subtítulo activo: ${found.label}`;
+      statusEl.classList.remove('hidden');
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = `No se pudo cargar este subtítulo (${err.message}). Prueba otra opción.`;
+      statusEl.classList.remove('hidden');
+    }
+  }
+}
+
+async function loadSubtitlesForCurrentVod(item, archiveSubs = [], customQueryTitle = '') {
+  const subWrap = document.getElementById('vodSubWrap');
+  const statusEl = document.getElementById('vodSubStatus');
+  if (!subWrap || !statusEl) return;
+
+  const reqId = ++state.subReqSeq;
+  subWrap.classList.remove('hidden');
+  statusEl.classList.remove('hidden');
+  statusEl.textContent = 'Buscando subtítulos en español (OpenSubtitles v3)...';
+
+  const baseTracks = (archiveSubs || []).map((s, idx) => ({
+    id: `arch_${idx}`,
+    lang: s.lang || 'es',
+    isSpanish: (s.lang || '').toLowerCase() === 'es',
+    label: `${s.label || 'Subtítulo'} (Archive)`,
+    url: s.url,
+    source: 'Archive',
+  }));
+  state.currentSubTracks = baseTracks;
+  renderVodSubSelect('');
+
+  try {
+    const res = await fetchOpenSubtitles({
+      imdbId: customQueryTitle ? null : item.imdbId,
+      title: customQueryTitle || item.title,
+      year: customQueryTitle ? '' : item.year,
+      kind: item.kind,
+    });
+    if (reqId !== state.subReqSeq) return; // el usuario ya cambió de título
+
+    const merged = [...baseTracks, ...(res.tracks || [])];
+    state.currentSubTracks = merged;
+    if (!merged.length) {
+      renderVodSubSelect('');
+      statusEl.textContent = 'Sin subtítulos automáticos para este título. Usa 🔍 para buscar por otro nombre o carga un .SRT.';
+      return;
+    }
+
+    const bestEs = merged.find((t) => t.isSpanish) || merged[0];
+    renderVodSubSelect(bestEs.id);
+    const esCount = merged.filter((t) => t.isSpanish).length;
+    await selectVodSubtitleById(bestEs.id);
+    if (reqId === state.subReqSeq && esCount > 1) {
+      statusEl.textContent = `✓ Activo: ${bestEs.label} (${esCount} opciones en español disponibles)`;
+    }
+  } catch (_) {
+    if (reqId !== state.subReqSeq) return;
+    renderVodSubSelect('');
+    statusEl.textContent = 'No se pudo consultar OpenSubtitles ahora. Puedes cargar un archivo .SRT local.';
+  }
+}
+
 async function openVodModal(item, episodeName = null) {
   state.currentVod = item;
+  state.subReqSeq += 1;
+  state.currentSubTracks = [];
+
   const pane = document.getElementById('vodSidePane');
   const emptyBox = document.getElementById('vodSideEmpty');
   const activeBox = document.getElementById('vodSideActive');
@@ -1246,6 +1363,8 @@ async function openVodModal(item, episodeName = null) {
   const loading = document.getElementById('vodLoading');
   const epsWrap = document.getElementById('vodEpisodesWrap');
   const epsList = document.getElementById('vodEpisodesList');
+  const subWrap = document.getElementById('vodSubWrap');
+  const subStatus = document.getElementById('vodSubStatus');
 
   destroyLivePlayer(document.getElementById('liveVideo'));
   const radioAudio = document.getElementById('radioAudio');
@@ -1253,6 +1372,7 @@ async function openVodModal(item, episodeName = null) {
 
   video.ontimeupdate = null;
   destroyLivePlayer(video);
+  clearSubtitleTracks(video);
 
   // Mostrar el panel lateral integrado (sin ventana emergente)
   pane.classList.remove('hidden', 'is-idle');
@@ -1266,6 +1386,8 @@ async function openVodModal(item, episodeName = null) {
   loading.classList.remove('hidden');
   loading.textContent = item.isLiveStream ? 'Conectando canal 24/7 en vivo...' : 'Cargando video a la carta...';
   epsWrap.classList.add('hidden');
+  if (subWrap) subWrap.classList.add('hidden');
+  if (subStatus) subStatus.classList.add('hidden');
   updateVodFavBtn();
 
   // Canales 24/7 en vivo (HLS)
@@ -1301,7 +1423,10 @@ async function openVodModal(item, episodeName = null) {
 
     const pKey = `${item.id}|${resolved.activeEpisode || 'main'}`;
     const resumeAt = Number(state.progressMap[pKey] || 0);
-    playVodVideo(video, { url: resolved.url, subtitles: resolved.subtitles || [], resumeAt });
+    playVodVideo(video, { url: resolved.url, subtitles: [], resumeAt });
+
+    // Buscar y activar subtítulos en español automáticamente vía OpenSubtitles v3 + Cinemeta
+    loadSubtitlesForCurrentVod(item, resolved.subtitles || []);
 
     video.ontimeupdate = () => {
       if (video.currentTime > 8) {
@@ -1329,8 +1454,11 @@ function closeVodModal() {
   const pane = document.getElementById('vodSidePane');
   const emptyBox = document.getElementById('vodSideEmpty');
   const activeBox = document.getElementById('vodSideActive');
+  state.subReqSeq += 1;
+  state.currentSubTracks = [];
   video.ontimeupdate = null;
   destroyLivePlayer(video);
+  clearSubtitleTracks(video);
   state.currentVod = null;
   highlightPlayingMediaCard(null);
   if (activeBox) activeBox.classList.add('hidden');
@@ -2025,13 +2153,38 @@ async function init() {
     e.target.value = '';
   });
 
-  // Side Preview VOD player controls
+  // Side Preview VOD player controls & Subtitles (OpenSubtitles v3 + local .SRT/.VTT)
   document.getElementById('closeVodBtn').addEventListener('click', closeVodModal);
   document.getElementById('vodFavBtn').addEventListener('click', toggleFavVod);
   document.getElementById('vodFullscreenBtn').addEventListener('click', () => {
     const box = document.getElementById('vodPlayerWrap');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else if (box && box.requestFullscreen) box.requestFullscreen().catch(() => {});
+  });
+  document.getElementById('vodSubSelect').addEventListener('change', (e) => {
+    selectVodSubtitleById(e.target.value);
+  });
+  document.getElementById('vodSubSearchBtn').addEventListener('click', () => {
+    if (!state.currentVod) return;
+    const suggested = state.currentVod.title || '';
+    const custom = window.prompt('Escribe el título de la película o serie para buscar subtítulos en OpenSubtitles:', suggested);
+    if (custom && custom.trim()) {
+      loadSubtitlesForCurrentVod(state.currentVod, [], custom.trim());
+    }
+  });
+  document.getElementById('vodSubFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const track = await loadLocalSubtitleFile(file);
+      state.currentSubTracks = [track, ...state.currentSubTracks];
+      renderVodSubSelect(track.id);
+      await selectVodSubtitleById(track.id);
+      showToast(`💬 Subtítulo "${file.name}" cargado.`);
+    } catch (err) {
+      showToast(`No se pudo leer el subtítulo: ${err.message}`);
+    }
+    e.target.value = '';
   });
 
   // Global topbar search

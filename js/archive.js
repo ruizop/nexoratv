@@ -34,24 +34,27 @@ export const VOD_GENRES = {
 export const CURATED_OPEN_MOVIES = [
   {
     id: 'Tears-of-Steel',
+    imdbId: 'tt2285752',
     title: 'Tears of Steel (HD)',
     year: '2012',
     kind: 'movies',
     poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Tos-poster.png/500px-Tos-poster.png',
     overview: 'Ciencia ficción futurista en Ámsterdam donde un grupo de guerreros y científicos intenta revertir un evento que liberó robots destructivos.',
-    originName: 'Cine HD · A la carta',
+    originName: 'Cine HD · Sub Español',
   },
   {
     id: 'Sintel',
+    imdbId: 'tt1727587',
     title: 'Sintel (Fantasía HD)',
     year: '2010',
     kind: 'movies',
     poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/500px-Sintel_poster.jpg',
     overview: 'Una joven guerrera emprende un viaje peligroso en busca de un pequeño dragón que rescató y perdió.',
-    originName: 'Cine HD · A la carta',
+    originName: 'Cine HD · Sub Español',
   },
   {
     id: 'elephants_dream_voscastellano',
+    imdbId: 'tt0807840',
     title: 'Elephants Dream (Sub Español)',
     year: '2006',
     kind: 'movies',
@@ -61,6 +64,7 @@ export const CURATED_OPEN_MOVIES = [
   },
   {
     id: 'CosmosLaundromatFirstCycle',
+    imdbId: 'tt4314006',
     title: 'Cosmos Laundromat (HD)',
     year: '2015',
     kind: 'movies',
@@ -73,6 +77,7 @@ export const CURATED_OPEN_MOVIES = [
 export const CURATED_OPEN_KIDS = [
   {
     id: 'BigBuckBunnyFULLHD60FPS',
+    imdbId: 'tt1254207',
     title: 'Big Buck Bunny (Full HD 60fps)',
     year: '2008',
     kind: 'kids',
@@ -82,6 +87,7 @@ export const CURATED_OPEN_KIDS = [
   },
   {
     id: 'elephants_dream_voscastellano',
+    imdbId: 'tt0807840',
     title: 'Elephants Dream (Sub Español)',
     year: '2006',
     kind: 'kids',
@@ -91,15 +97,17 @@ export const CURATED_OPEN_KIDS = [
   },
   {
     id: 'Sintel',
+    imdbId: 'tt1727587',
     title: 'Sintel (Fantasía Animada HD)',
     year: '2010',
     kind: 'kids',
     poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/500px-Sintel_poster.jpg',
     overview: 'Aventura animada de fantasía sobre una joven y su pequeño dragón.',
-    originName: 'Animación HD · A la carta',
+    originName: 'Animación HD · Sub Español',
   },
   {
     id: 'CosmosLaundromatFirstCycle',
+    imdbId: 'tt4314006',
     title: 'Cosmos Laundromat (Animación HD)',
     year: '2015',
     kind: 'kids',

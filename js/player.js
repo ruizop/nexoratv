@@ -75,9 +75,41 @@ export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, 
   tryStart(targetUrl);
 }
 
+export function clearSubtitleTracks(videoEl) {
+  if (!videoEl) return;
+  if (videoEl.textTracks) {
+    for (let i = 0; i < videoEl.textTracks.length; i++) {
+      videoEl.textTracks[i].mode = 'disabled';
+    }
+  }
+  videoEl.querySelectorAll('track').forEach((t) => t.remove());
+}
+
+export function applySubtitleTrack(videoEl, { blobUrl, label = 'Español', lang = 'es' } = {}) {
+  clearSubtitleTracks(videoEl);
+  if (!videoEl || !blobUrl) return;
+  const track = document.createElement('track');
+  track.kind = 'subtitles';
+  track.label = label;
+  track.srclang = lang;
+  track.src = blobUrl;
+  track.default = true;
+  videoEl.appendChild(track);
+  // Forzar modo 'showing' inmediatamente para que aparezcan en pantalla sin pasos extra
+  const activate = () => {
+    if (videoEl.textTracks && videoEl.textTracks.length) {
+      for (let i = 0; i < videoEl.textTracks.length; i++) {
+        videoEl.textTracks[i].mode = i === videoEl.textTracks.length - 1 ? 'showing' : 'disabled';
+      }
+    }
+  };
+  track.addEventListener('load', activate, { once: true });
+  setTimeout(activate, 120);
+}
+
 export function playVodVideo(videoEl, { url, subtitles = [], resumeAt = 0 }) {
   destroyLivePlayer(videoEl);
-  videoEl.querySelectorAll('track').forEach((t) => t.remove());
+  clearSubtitleTracks(videoEl);
   videoEl.src = url;
 
   for (const sub of subtitles) {

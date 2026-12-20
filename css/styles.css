@@ -441,6 +441,45 @@ code {
   font-size: 0.82rem;
   line-height: 1.45;
 }
+.vod-sub-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.vod-sub-bar select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.vod-sub-bar select option {
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.vod-sub-bar .btn {
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 0.76rem;
+}
+.vod-sub-status {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin: -4px 0 0;
+}
+video::cue {
+  color: #ffffff;
+  background-color: rgba(8, 10, 15, 0.78);
+  font-size: 1rem;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
 
 /* LIVE TV SPLIT LAYOUT */
 .live-layout {
