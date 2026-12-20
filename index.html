@@ -97,6 +97,7 @@
       <!-- Toast Notifications -->
       <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+      <div id="mainBody" class="main-body">
       <!-- VIEW: LIVE TV (Touch + Smart TV D-pad Friendly Collapsible Filter Menus) -->
       <main id="view-live" class="view active">
         <div class="live-layout">
@@ -223,8 +224,8 @@
           </div>
 
           <div class="vod-filters-row">
-            <button type="button" class="pill active" data-movie-genre="featured">⭐ Destacadas</button>
-            <button type="button" class="pill" data-movie-genre="spanish">🇪🇸 En Español</button>
+            <button type="button" class="pill active" data-movie-genre="spanish">🇪🇸 En Español</button>
+            <button type="button" class="pill" data-movie-genre="featured">⭐ Destacadas</button>
             <button type="button" class="pill" data-movie-genre="action">🔥 Acción / Sci-Fi</button>
             <button type="button" class="pill" data-movie-genre="horror">👻 Terror</button>
             <button type="button" class="pill" data-movie-genre="comedy">😂 Comedia</button>
@@ -265,6 +266,8 @@
           </div>
 
           <div class="vod-filters-row">
+            <button type="button" class="pill active" data-series-lang="es">🇪🇸 En Español</button>
+            <button type="button" class="pill" data-series-lang="global">🌎 Clásicas (EN)</button>
             <button id="seriesYearBtn" class="menu-trigger compact" type="button" aria-expanded="false">
               <span id="seriesYearLabel">Año: Todos</span> ▾
             </button>
@@ -300,6 +303,8 @@
             </form>
           </div>
           <div class="vod-filters-row">
+            <button type="button" class="pill active" data-kids-lang="es">🇪🇸 En Español</button>
+            <button type="button" class="pill" data-kids-lang="global">🌎 Clásicas (Global)</button>
             <button id="kidsArchiveToggle" class="pill active" type="button">Archive: ON</button>
             <button id="kidsLoadMore" class="btn btn-soft" type="button">Cargar más</button>
           </div>
@@ -458,6 +463,44 @@
         </div>
       </main>
 
+      <!-- PANEL LATERAL DE VISTA PREVIA (Reproductor al costado para 24/7, Películas, Series, Animación y Mi Lista) -->
+      <aside id="vodSidePane" class="vod-side-pane is-idle hidden" aria-label="Vista previa y reproductor">
+        <div id="vodSideEmpty" class="vod-side-empty">
+          <span class="overlay-badge">Vista previa</span>
+          <h3>Elige un título a la izquierda</h3>
+          <p>Se reproducirá aquí mismo al costado (igual que TV en Vivo), sin ventanas emergentes. Pulsa ⛶ cuando quieras pantalla completa.</p>
+        </div>
+
+        <div id="vodSideActive" class="vod-side-active hidden">
+          <div class="vod-side-head">
+            <div>
+              <span class="modal-badge" id="vodBadge">A la carta</span>
+              <h2 id="vodTitle">Cargando...</h2>
+            </div>
+            <button id="closeVodBtn" class="btn btn-soft" type="button" title="Detener y cerrar vista previa">✕</button>
+          </div>
+
+          <div id="vodPlayerWrap" class="vod-player-wrap">
+            <video id="vodVideo" controls playsinline></video>
+            <div id="vodLoading" class="vod-loading">Cargando video...</div>
+          </div>
+
+          <div class="vod-side-actions">
+            <button id="vodFavBtn" class="btn btn-soft" type="button">♡ Mi Lista</button>
+            <button id="vodFullscreenBtn" class="btn btn-primary" type="button" title="Ver en pantalla completa">⛶ Pantalla completa</button>
+          </div>
+
+          <div class="vod-meta">
+            <p id="vodDesc" class="muted"></p>
+            <div id="vodEpisodesWrap" class="episodes-wrap hidden">
+              <h3>Capítulos disponibles</h3>
+              <div id="vodEpisodesList" class="episodes-list"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+      </div><!-- /#mainBody -->
+
       <!-- Mobile Bottom Navigation Bar (Clean 5-tap layout — zero cramped buttons!) -->
       <nav class="mobile-bottom-nav mobile-only" aria-label="Navegación móvil">
         <button class="mb-item active" data-view="live" type="button"><span>📺</span><small>TV</small></button>
@@ -518,35 +561,6 @@
         </div>
         <button type="submit" class="btn btn-save">💾 Conectar, guardar y activar</button>
       </form>
-    </div>
-  </div>
-
-  <!-- MODAL: VOD PLAYER & EPISODES -->
-  <div id="vodModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="vodTitle">
-    <div class="modal-card">
-      <div class="modal-head">
-        <div>
-          <span class="modal-badge" id="vodBadge">Película</span>
-          <h2 id="vodTitle">Cargando...</h2>
-        </div>
-        <div class="modal-head-actions">
-          <button id="vodFavBtn" class="btn btn-soft" type="button">♡ Mi Lista</button>
-          <button id="closeVodBtn" class="btn btn-soft" type="button">✕ Cerrar</button>
-        </div>
-      </div>
-
-      <div class="vod-player-wrap">
-        <video id="vodVideo" controls playsinline></video>
-        <div id="vodLoading" class="vod-loading">Buscando mejor calidad de video...</div>
-      </div>
-
-      <div class="vod-meta">
-        <p id="vodDesc" class="muted"></p>
-        <div id="vodEpisodesWrap" class="episodes-wrap hidden">
-          <h3>Capítulos disponibles</h3>
-          <div id="vodEpisodesList" class="episodes-list"></div>
-        </div>
-      </div>
     </div>
   </div>
 

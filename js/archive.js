@@ -10,7 +10,7 @@ const FORMAT_RANK = ['h.264 hd', 'h.264', 'mpeg4', '512kb mpeg4'];
 
 const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const MOVIES_FILTER = 'mediatype:(movies) AND ' + PLAYABLE;
-const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx OR sexuellement) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx OR sexuellement)';
+const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx OR sexuellement OR femdom OR joi OR hentai OR ecchi) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx OR sexuellement OR femdom OR joi OR hentai OR ecchi OR descargar OR "ver online" OR trailer OR teaser)';
 
 const BASE_COLLECTIONS = {
   movies: 'collection:(feature_films)',
@@ -19,8 +19,12 @@ const BASE_COLLECTIONS = {
 };
 
 export const VOD_GENRES = {
+  spanish: {
+    label: '🇪🇸 En Español',
+    query: '',
+    customBase: '((collection:(feature_films) AND (language:(spa OR Spanish) OR title:(español OR espanol OR castellano OR latino OR subtitul))) OR (language:(spa OR Spanish) AND subject:(cine OR pelicula OR peliculas OR film OR cinema OR documental)))',
+  },
   featured: { label: '⭐ Destacadas', query: '' },
-  spanish: { label: '🇪🇸 En Español', query: 'AND (language:(spa OR Spanish) OR title:(español OR espanol OR spanish OR castellano OR latino))' },
   action: { label: '🔥 Acción / Sci-Fi', query: 'AND subject:(action OR sci-fi OR "science fiction" OR adventure OR western)' },
   horror: { label: '👻 Terror / Suspenso', query: 'AND subject:(horror OR thriller OR mystery OR noir)' },
   comedy: { label: '😂 Comedia', query: 'AND subject:(comedy OR romance OR family)' },
@@ -47,6 +51,15 @@ export const CURATED_OPEN_MOVIES = [
     originName: 'Cine HD · A la carta',
   },
   {
+    id: 'elephants_dream_voscastellano',
+    title: 'Elephants Dream (Sub Español)',
+    year: '2006',
+    kind: 'movies',
+    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/Elephants_Dream_s5_both.jpg/500px-Elephants_Dream_s5_both.jpg',
+    overview: 'Dos personajes recorren una misteriosa máquina gigante en el primer cortometraje de animación abierta de Blender, con subtítulos en español.',
+    originName: 'Sub Español · A la carta',
+  },
+  {
     id: 'CosmosLaundromatFirstCycle',
     title: 'Cosmos Laundromat (HD)',
     year: '2015',
@@ -66,6 +79,15 @@ export const CURATED_OPEN_KIDS = [
     poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/500px-Big_buck_bunny_poster_big.jpg',
     overview: 'Un conejo gigante y bonachón decide darles una lección divertida a tres roedores traviesos del bosque.',
     originName: 'Animación HD · A la carta',
+  },
+  {
+    id: 'elephants_dream_voscastellano',
+    title: 'Elephants Dream (Sub Español)',
+    year: '2006',
+    kind: 'kids',
+    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/Elephants_Dream_s5_both.jpg/500px-Elephants_Dream_s5_both.jpg',
+    overview: 'Animación 3D abierta con subtítulos en español.',
+    originName: 'Sub Español · A la carta',
   },
   {
     id: 'Sintel',
@@ -122,7 +144,7 @@ function advancedUrl(query, rows = 24, page = 1, sort = 'downloads desc') {
   return BASE + '/advancedsearch.php?' + parts.join('&');
 }
 
-function toCard(doc, kind) {
+function toCard(doc, kind, langTag = 'A la carta') {
   const desc = [].concat(doc.description || []).join(' ').replace(/<[^>]*>/g, '').trim();
   const id = doc.identifier;
   const rawYear = doc.year ? Number(String(first(doc.year)).slice(0, 4)) : 0;
@@ -135,15 +157,33 @@ function toCard(doc, kind) {
     imdbId: KNOWN_IMDB[id] || null,
     poster: `${BASE}/services/img/${encodeURIComponent(id)}`,
     overview: desc ? desc.slice(0, 320) : 'Disponible a la carta en Internet Archive.',
-    sourceTag: 'A la carta',
+    sourceTag: langTag,
   };
 }
 
-export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'popular', genre = 'featured' } = {}) {
-  const col = BASE_COLLECTIONS[kind] || BASE_COLLECTIONS.movies;
+export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'popular', genre = 'spanish', lang = 'es' } = {}) {
+  let col = BASE_COLLECTIONS[kind] || BASE_COLLECTIONS.movies;
+  let genreClause = '';
+  let tag = 'A la carta';
+
+  if (kind === 'movies') {
+    const gDef = VOD_GENRES[genre];
+    if (gDef && gDef.customBase) {
+      col = gDef.customBase;
+      tag = 'Español · VOD';
+    } else if (gDef && gDef.query) {
+      genreClause = gDef.query;
+    }
+  } else if (kind === 'series' && lang === 'es') {
+    col = '((collection:(classic_tv) AND (language:(spa OR Spanish) OR title:(español OR espanol OR latino OR capitulo OR episodio))) OR (language:(spa OR Spanish) AND subject:(series OR telenovela OR comedia OR television OR "televisión")))';
+    tag = 'Español · Serie';
+  } else if (kind === 'kids' && lang === 'es') {
+    col = '((collection:(animationandcartoons) AND (language:(spa OR Spanish) OR title:(español OR espanol OR latino OR caricaturas OR dibujos))) OR (language:(spa OR Spanish) AND (subject:(caricaturas OR "dibujos animados" OR animacion OR anime) OR title:("audio latino" OR "español latino"))))';
+    tag = 'Español · Animación';
+  }
+
   let yearClause = (YEAR_FILTERS[year] && YEAR_FILTERS[year].query) || '';
   if (!yearClause && sort === 'newest') yearClause = 'AND year:[1920 TO 2026]';
-  const genreClause = kind === 'movies' && VOD_GENRES[genre] ? VOD_GENRES[genre].query : '';
   const query = `${col} AND ${MOVIES_FILTER} ${genreClause} ${yearClause} AND ${NOT_ADULT}`.trim();
   const sortExpr = sort === 'newest' ? 'year desc' : sort === 'added' ? 'addeddate desc' : 'downloads desc';
 
@@ -153,7 +193,7 @@ export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 2
   if (!data.response || !Array.isArray(data.response.docs)) return [];
   return data.response.docs
     .filter((d) => VALID_ID.test(d.identifier))
-    .map((d) => toCard(d, kind));
+    .map((d) => toCard(d, kind, tag));
 }
 
 export async function searchArchive(rawQuery, rows = 28, { kind = 'movies', year = 'all' } = {}) {

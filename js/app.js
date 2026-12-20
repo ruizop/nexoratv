@@ -86,17 +86,19 @@ const state = {
   listRegionFilter: 'Todas',
   // 100% On-Demand VOD state (play, pause, seek, chapters)
   archiveEnabled: true,
-  moviesGenre: 'featured',
+  moviesGenre: 'spanish',
   movies: [],
   moviesPage: 1,
   moviesYear: 'all',
   moviesSort: 'popular',
   moviesQuery: '',
+  seriesLang: 'es',
   series: [],
   seriesPage: 1,
   seriesYear: 'all',
   seriesSort: 'popular',
   seriesQuery: '',
+  kidsLang: 'es',
   kids: [],
   kidsPage: 1,
   kidsQuery: '',
@@ -999,9 +1001,10 @@ function renderLive247Grid() {
   grid.innerHTML = list
     .map((item) => {
       const isAlive = state.aliveUrls.has(item.streamUrl);
+      const isPlaying = state.currentVod && state.currentVod.id === item.id;
       const icon = item.kind === 'series' ? '📺' : item.kind === 'kids' ? '✨' : '🎬';
       return `
-        <button type="button" class="media-card" data-l247-id="${escapeAttr(item.id)}">
+        <button type="button" class="media-card ${isPlaying ? 'playing' : ''}" data-l247-id="${escapeAttr(item.id)}">
           <div class="poster-box is-live-card">
             <div class="poster-fallback" aria-hidden="true">
               <span class="poster-fallback-icon">${icon}</span>
@@ -1104,7 +1107,8 @@ async function loadVodSection(kind, append = false) {
   const queryText = (state[kind + 'Query'] || '').trim();
   const yearFilter = state[kind + 'Year'] || 'all';
   const sortMode = state[kind + 'Sort'] || 'popular';
-  const genre = kind === 'movies' ? (state.moviesGenre || 'featured') : 'featured';
+  const genre = kind === 'movies' ? (state.moviesGenre || 'spanish') : 'featured';
+  const lang = kind === 'series' ? (state.seriesLang || 'es') : kind === 'kids' ? (state.kidsLang || 'es') : 'es';
 
   if (!append) {
     state[pageKey] = 1;
@@ -1129,7 +1133,7 @@ async function loadVodSection(kind, append = false) {
     // Destacadas HD de licencia abierta en la página 1 (si no hay búsqueda ni filtro de año antiguo)
     let curatedItems = [];
     if (!append && !queryText && (yearFilter === 'all' || yearFilter === '2010s' || yearFilter === '2000s')) {
-      if (kind === 'movies' && genre === 'featured') curatedItems = CURATED_OPEN_MOVIES;
+      if (kind === 'movies' && (genre === 'featured' || genre === 'spanish')) curatedItems = CURATED_OPEN_MOVIES;
       else if (kind === 'kids') curatedItems = CURATED_OPEN_KIDS;
     }
 
@@ -1137,7 +1141,7 @@ async function loadVodSection(kind, append = false) {
     if (state.archiveEnabled) {
       archItems = queryText
         ? await searchArchive(queryText, 30, { kind, year: yearFilter })
-        : await fetchArchiveCollection(kind, state[pageKey], 24, { year: yearFilter, sort: sortMode, genre });
+        : await fetchArchiveCollection(kind, state[pageKey], 24, { year: yearFilter, sort: sortMode, genre, lang });
     }
 
     const base = append ? [...state[kind], ...archItems] : [...xtItems, ...curatedItems, ...archItems];
@@ -1196,8 +1200,9 @@ function renderVodGrid(kind, items) {
     .map((item) => {
       const enhanced = getEnhancedPosterUrl(item);
       const rawFallback = escapeAttr(item.poster || '');
+      const isPlaying = state.currentVod && state.currentVod.id === item.id;
       return `
-        <button type="button" class="media-card" data-vod-id="${escapeAttr(item.id)}">
+        <button type="button" class="media-card ${isPlaying ? 'playing' : ''}" data-vod-id="${escapeAttr(item.id)}">
           <div class="poster-box">
             <div class="poster-ambient" aria-hidden="true"></div>
             <div class="poster-fallback" aria-hidden="true">
@@ -1225,9 +1230,18 @@ function renderVodGrid(kind, items) {
   });
 }
 
+function highlightPlayingMediaCard(activeId) {
+  document.querySelectorAll('.media-card').forEach((card) => {
+    const id = card.dataset.vodId || card.dataset.l247Id || card.dataset.favVod;
+    card.classList.toggle('playing', Boolean(activeId && id === activeId));
+  });
+}
+
 async function openVodModal(item, episodeName = null) {
   state.currentVod = item;
-  const modal = document.getElementById('vodModal');
+  const pane = document.getElementById('vodSidePane');
+  const emptyBox = document.getElementById('vodSideEmpty');
+  const activeBox = document.getElementById('vodSideActive');
   const video = document.getElementById('vodVideo');
   const loading = document.getElementById('vodLoading');
   const epsWrap = document.getElementById('vodEpisodesWrap');
@@ -1240,7 +1254,12 @@ async function openVodModal(item, episodeName = null) {
   video.ontimeupdate = null;
   destroyLivePlayer(video);
 
-  modal.classList.remove('hidden');
+  // Mostrar el panel lateral integrado (sin ventana emergente)
+  pane.classList.remove('hidden', 'is-idle');
+  emptyBox.classList.add('hidden');
+  activeBox.classList.remove('hidden');
+  highlightPlayingMediaCard(item.id);
+
   document.getElementById('vodBadge').textContent = item.originName || (item.kind === 'series' ? 'Serie · VOD' : item.kind === 'kids' ? 'Animación · VOD' : 'Película · VOD');
   document.getElementById('vodTitle').textContent = item.title;
   document.getElementById('vodDesc').textContent = item.overview || '';
@@ -1307,9 +1326,21 @@ async function openVodModal(item, episodeName = null) {
 
 function closeVodModal() {
   const video = document.getElementById('vodVideo');
+  const pane = document.getElementById('vodSidePane');
+  const emptyBox = document.getElementById('vodSideEmpty');
+  const activeBox = document.getElementById('vodSideActive');
   video.ontimeupdate = null;
   destroyLivePlayer(video);
-  document.getElementById('vodModal').classList.add('hidden');
+  state.currentVod = null;
+  highlightPlayingMediaCard(null);
+  if (activeBox) activeBox.classList.add('hidden');
+  if (emptyBox) emptyBox.classList.remove('hidden');
+  if (pane) {
+    pane.classList.add('is-idle');
+    if (!['live247', 'movies', 'series', 'kids'].includes(state.view)) {
+      pane.classList.add('hidden');
+    }
+  }
 }
 
 function updateVodFavBtn() {
@@ -1479,6 +1510,18 @@ function switchView(view) {
   document.querySelectorAll('.view').forEach((sec) => {
     sec.classList.toggle('active', sec.id === 'view-' + view);
   });
+
+  // Mostrar panel lateral de vista previa en 24/7, Películas, Series y Animación; ocultarlo en TV en Vivo / Radio / Listas
+  const usesSidePreview = ['live247', 'movies', 'series', 'kids'].includes(view);
+  const pane = document.getElementById('vodSidePane');
+  if (pane) {
+    if (usesSidePreview) {
+      pane.classList.remove('hidden');
+    } else {
+      closeVodModal();
+      pane.classList.add('hidden');
+    }
+  }
 
   if (view === 'live247' && !state.live247Items.length) loadLive247View();
   if (view === 'movies') {
@@ -1750,7 +1793,7 @@ async function init() {
     renderLive247Grid();
   });
 
-  // Películas VOD genre pills (Destacadas, En Español, Acción, Terror, Comedia)
+  // Películas VOD genre pills (En Español, Destacadas, Acción, Terror, Comedia)
   document.querySelectorAll('[data-movie-genre]').forEach((b) => {
     b.addEventListener('click', () => {
       state.moviesGenre = b.dataset.movieGenre;
@@ -1758,6 +1801,26 @@ async function init() {
       document.getElementById('moviesSearchInput').value = '';
       document.querySelectorAll('[data-movie-genre]').forEach((x) => x.classList.toggle('active', x === b));
       loadVodSection('movies', false);
+    });
+  });
+
+  // Series y Animación language pills (En Español / Clásicas)
+  document.querySelectorAll('[data-series-lang]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.seriesLang = b.dataset.seriesLang;
+      state.seriesQuery = '';
+      document.getElementById('seriesSearchInput').value = '';
+      document.querySelectorAll('[data-series-lang]').forEach((x) => x.classList.toggle('active', x === b));
+      loadVodSection('series', false);
+    });
+  });
+  document.querySelectorAll('[data-kids-lang]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.kidsLang = b.dataset.kidsLang;
+      state.kidsQuery = '';
+      document.getElementById('kidsSearchInput').value = '';
+      document.querySelectorAll('[data-kids-lang]').forEach((x) => x.classList.toggle('active', x === b));
+      loadVodSection('kids', false);
     });
   });
 
@@ -1962,11 +2025,13 @@ async function init() {
     e.target.value = '';
   });
 
-  // VOD modal
+  // Side Preview VOD player controls
   document.getElementById('closeVodBtn').addEventListener('click', closeVodModal);
   document.getElementById('vodFavBtn').addEventListener('click', toggleFavVod);
-  document.getElementById('vodModal').addEventListener('click', (e) => {
-    if (e.target.id === 'vodModal') closeVodModal();
+  document.getElementById('vodFullscreenBtn').addEventListener('click', () => {
+    const box = document.getElementById('vodPlayerWrap');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (box && box.requestFullscreen) box.requestFullscreen().catch(() => {});
   });
 
   // Global topbar search
@@ -2027,7 +2092,7 @@ async function init() {
       qModal.classList.add('hidden');
       return;
     }
-    if (state.view === 'live' && document.getElementById('vodModal').classList.contains('hidden')) {
+    if (state.view === 'live') {
       if (e.key === 'ArrowDown' || e.key === 'ChannelUp') { e.preventDefault(); zapChannel(1); }
       if (e.key === 'ArrowUp' || e.key === 'ChannelDown') { e.preventDefault(); zapChannel(-1); }
       if (e.key === 'f' || e.key === 'F') {
@@ -2035,6 +2100,10 @@ async function init() {
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         else box.requestFullscreen && box.requestFullscreen().catch(() => {});
       }
+    } else if (state.currentVod && (e.key === 'f' || e.key === 'F')) {
+      const box = document.getElementById('vodPlayerWrap');
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else if (box && box.requestFullscreen) box.requestFullscreen().catch(() => {});
     }
   });
 }
