@@ -14,7 +14,7 @@ const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nu
 
 const BASE_COLLECTIONS = {
   movies: 'collection:(feature_films)',
-  series: 'collection:(classic_tv OR television)',
+  series: 'collection:(classic_tv)',
   kids: 'collection:(animationandcartoons)',
 };
 
@@ -56,10 +56,12 @@ function advancedUrl(query, rows = 24, page = 1, sort = 'downloads desc') {
 function toCard(doc, kind) {
   const desc = [].concat(doc.description || []).join(' ').replace(/<[^>]*>/g, '').trim();
   const id = doc.identifier;
+  const rawYear = doc.year ? Number(String(first(doc.year)).slice(0, 4)) : 0;
+  const cleanYear = rawYear >= 1900 && rawYear <= 2026 ? String(rawYear) : '';
   return {
     id,
     title: String(first(doc.title) || id),
-    year: doc.year ? String(first(doc.year)).slice(0, 4) : '',
+    year: cleanYear,
     kind,
     imdbId: KNOWN_IMDB[id] || null,
     poster: `${BASE}/services/img/${encodeURIComponent(id)}`,
@@ -68,9 +70,10 @@ function toCard(doc, kind) {
   };
 }
 
-export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'newest' } = {}) {
+export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'popular' } = {}) {
   const col = BASE_COLLECTIONS[kind] || BASE_COLLECTIONS.movies;
-  const yearClause = (YEAR_FILTERS[year] && YEAR_FILTERS[year].query) || '';
+  let yearClause = (YEAR_FILTERS[year] && YEAR_FILTERS[year].query) || '';
+  if (!yearClause && sort === 'newest') yearClause = 'AND year:[1920 TO 2026]';
   const query = `${col} AND ${MOVIES_FILTER} ${yearClause} AND ${NOT_ADULT}`.trim();
   const sortExpr = sort === 'newest' ? 'year desc' : sort === 'added' ? 'addeddate desc' : 'downloads desc';
 
@@ -130,12 +133,17 @@ export async function resolveArchiveItem(id, selectedOriginalName = null) {
   const originals = videoOriginals(files);
 
   if (!originals.length) {
-    const fallback = files.find((f) => PLAYABLE_EXT.test(f.name));
+    const playableAll = files
+      .filter((f) => PLAYABLE_EXT.test(f.name))
+      .sort((a, b) => formatRank(a) - formatRank(b));
+    const fallback = playableAll[0] || files.find((f) => /\.ogv$/i.test(f.name));
     if (!fallback) throw new Error('Este título no tiene un archivo MP4/WebM reproducible.');
     return {
       url: downloadUrl(id, fallback.name),
+      format: fallback.format || 'MP4',
       subtitles: [],
       episodes: [],
+      activeEpisode: fallback.name,
       title: String(first(meta.metadata && meta.metadata.title) || id),
     };
   }

@@ -1,18 +1,18 @@
-// Reproductor unificado HLS + MP4/WebM para nexoratv
+// Reproductor unificado HLS + MP4/WebM para nexoratv (soporta instancias independientes para TV en Vivo y Modal VOD/24-7)
 import { buildProxyUrl, getOwnServerConfig } from './m3u.js';
 
-let liveHls = null;
+const hlsInstances = new WeakMap();
 
 export function destroyLivePlayer(videoEl) {
-  if (liveHls) {
-    liveHls.destroy();
-    liveHls = null;
+  if (!videoEl) return;
+  const existing = hlsInstances.get(videoEl);
+  if (existing) {
+    existing.destroy();
+    hlsInstances.delete(videoEl);
   }
-  if (videoEl) {
-    videoEl.pause();
-    videoEl.removeAttribute('src');
-    videoEl.load();
-  }
+  videoEl.pause();
+  videoEl.removeAttribute('src');
+  videoEl.load();
 }
 
 export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, onError } = {}) {
@@ -31,7 +31,7 @@ export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, 
         backBufferLength: 30,
         maxBufferLength: 20,
       });
-      liveHls = hls;
+      hlsInstances.set(videoEl, hls);
       hls.loadSource(url);
       hls.attachMedia(videoEl);
 
@@ -46,11 +46,11 @@ export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, 
           retriedWithProxy = true;
           onStatus && onStatus('retrying_proxy');
           hls.destroy();
-          liveHls = null;
+          hlsInstances.delete(videoEl);
           tryStart(buildProxyUrl(rawUrl, ownCfg.ua));
           return;
         }
-        onError && onError('Este canal no respondió o está temporalmente fuera de línea.');
+        onError && onError('Esta señal no respondió o está temporalmente fuera de línea.');
       });
       return;
     }
@@ -76,7 +76,7 @@ export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, 
 }
 
 export function playVodVideo(videoEl, { url, subtitles = [], resumeAt = 0 }) {
-  videoEl.pause();
+  destroyLivePlayer(videoEl);
   videoEl.querySelectorAll('track').forEach((t) => t.remove());
   videoEl.src = url;
 

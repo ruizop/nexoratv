@@ -179,27 +179,30 @@
         </div>
       </main>
 
-      <!-- VIEW: MOVIES (Compact Cards + Dedicated Search + Year/Recent Filters + Toggle Old Archive OFF) -->
+      <!-- VIEW: MOVIES (Cine 24/7 Español + Global + Películas a la carta VOD) -->
       <main id="view-movies" class="view">
         <div class="vod-top-bar">
           <div class="vod-title-row">
             <h1 class="section-title">Películas</h1>
             <form id="moviesSearchForm" class="inline-search-form">
-              <input id="moviesSearchInput" type="search" placeholder="Buscar película por nombre o tema..." autocomplete="off" />
+              <input id="moviesSearchInput" type="search" placeholder="Buscar película o canal de cine..." autocomplete="off" />
               <button type="submit" class="btn btn-primary">Buscar</button>
             </form>
           </div>
 
           <div class="vod-filters-row">
-            <button id="moviesYearBtn" class="menu-trigger compact" type="button" aria-expanded="false">
-              <span id="moviesYearLabel">Año: 2000 – 2026</span> ▾
+            <button type="button" class="pill active" data-vodmode-movies="fast_es">📺 Cine 24/7 ES</button>
+            <button type="button" class="pill" data-vodmode-movies="fast_global">🌎 Cine Global</button>
+            <button type="button" class="pill" data-vodmode-movies="vod">🎬 A la carta (VOD)</button>
+            <button id="moviesYearBtn" class="menu-trigger compact hidden" type="button" aria-expanded="false">
+              <span id="moviesYearLabel">Año: Todos</span> ▾
             </button>
             <button id="moviesSortBtn" class="menu-trigger compact" type="button" aria-expanded="false">
               <span id="moviesSortLabel">Más recientes</span> ▾
             </button>
-            <button id="moviesArchiveToggle" class="pill active" type="button" title="Activar o desactivar películas antiguas de Internet Archive">Clásicos Archive: ON</button>
-            <button id="moviesPosterToggle" class="pill active" type="button">Poster Pro: ON</button>
-            <button id="moviesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
+            <button id="moviesArchiveToggle" class="pill active hidden" type="button" title="Activar o desactivar películas antiguas de Internet Archive">Clásicos Archive: ON</button>
+            <button id="moviesPosterToggle" class="pill active hidden" type="button">Poster Pro: ON</button>
+            <button id="moviesLoadMore" class="btn btn-soft hidden" type="button">Cargar más</button>
           </div>
 
           <div id="moviesYearPanel" class="collapsible-panel vod-panel hidden">
@@ -213,26 +216,29 @@
         <div id="moviesGrid" class="media-grid"></div>
       </main>
 
-      <!-- VIEW: SERIES (Compact Cards + Dedicated Search + Year/Recent Filters + Toggle Old Archive OFF) -->
+      <!-- VIEW: SERIES (Series 24/7 Español + Global + Series VOD) -->
       <main id="view-series" class="view">
         <div class="vod-top-bar">
           <div class="vod-title-row">
             <h1 class="section-title">Series</h1>
             <form id="seriesSearchForm" class="inline-search-form">
-              <input id="seriesSearchInput" type="search" placeholder="Buscar serie por nombre..." autocomplete="off" />
+              <input id="seriesSearchInput" type="search" placeholder="Buscar serie o canal..." autocomplete="off" />
               <button type="submit" class="btn btn-primary">Buscar</button>
             </form>
           </div>
 
           <div class="vod-filters-row">
-            <button id="seriesYearBtn" class="menu-trigger compact" type="button" aria-expanded="false">
+            <button type="button" class="pill active" data-vodmode-series="fast_es">📺 Series 24/7 ES</button>
+            <button type="button" class="pill" data-vodmode-series="fast_global">🌎 Series Global</button>
+            <button type="button" class="pill" data-vodmode-series="vod">📼 Clásicas (VOD)</button>
+            <button id="seriesYearBtn" class="menu-trigger compact hidden" type="button" aria-expanded="false">
               <span id="seriesYearLabel">Año: Todos</span> ▾
             </button>
             <button id="seriesSortBtn" class="menu-trigger compact" type="button" aria-expanded="false">
               <span id="seriesSortLabel">Más recientes</span> ▾
             </button>
-            <button id="seriesArchiveToggle" class="pill active" type="button">Clásicos Archive: ON</button>
-            <button id="seriesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
+            <button id="seriesArchiveToggle" class="pill active hidden" type="button">Clásicos Archive: ON</button>
+            <button id="seriesLoadMore" class="btn btn-soft hidden" type="button">Cargar más</button>
           </div>
 
           <div id="seriesYearPanel" class="collapsible-panel vod-panel hidden">
@@ -246,19 +252,22 @@
         <div id="seriesGrid" class="media-grid"></div>
       </main>
 
-      <!-- VIEW: KIDS / ANIMATION -->
+      <!-- VIEW: KIDS / ANIMATION (Anime e Infantil 24/7 Español + Global + VOD) -->
       <main id="view-kids" class="view">
         <div class="vod-top-bar">
           <div class="vod-title-row">
-            <h1 class="section-title">Animación</h1>
+            <h1 class="section-title">Animación y Anime</h1>
             <form id="kidsSearchForm" class="inline-search-form">
-              <input id="kidsSearchInput" type="search" placeholder="Buscar animación o cortos..." autocomplete="off" />
+              <input id="kidsSearchInput" type="search" placeholder="Buscar anime, infantil o cortos..." autocomplete="off" />
               <button type="submit" class="btn btn-primary">Buscar</button>
             </form>
           </div>
           <div class="vod-filters-row">
-            <button id="kidsArchiveToggle" class="pill active" type="button">Clásicos Archive: ON</button>
-            <button id="kidsLoadMore" class="btn btn-soft" type="button">Cargar más</button>
+            <button type="button" class="pill active" data-vodmode-kids="fast_es">📺 Anime / Kids ES</button>
+            <button type="button" class="pill" data-vodmode-kids="fast_global">🌎 Global 24/7</button>
+            <button type="button" class="pill" data-vodmode-kids="vod">🎬 Cortos (VOD)</button>
+            <button id="kidsArchiveToggle" class="pill active hidden" type="button">Clásicos Archive: ON</button>
+            <button id="kidsLoadMore" class="btn btn-soft hidden" type="button">Cargar más</button>
           </div>
         </div>
         <div id="kidsGrid" class="media-grid"></div>

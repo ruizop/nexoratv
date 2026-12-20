@@ -630,6 +630,9 @@ code {
   grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
   gap: 11px;
 }
+.media-grid.is-live-grid {
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+}
 .media-card {
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -648,6 +651,10 @@ code {
   aspect-ratio: 2 / 3;
   background: radial-gradient(circle at 30% 20%, #242d44 0%, #111625 60%, #090c14 100%);
   overflow: hidden;
+}
+.poster-box.is-live-card {
+  aspect-ratio: 16 / 10;
+  background: radial-gradient(circle at 50% 42%, #1e263b 0%, #0f1422 68%, #090c14 100%);
 }
 .poster-fallback {
   position: absolute;
@@ -672,6 +679,7 @@ code {
   overflow: hidden;
 }
 .poster-box img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
+.poster-box.is-live-card img { object-fit: contain; padding: 14px 16px; background: #101524; }
 .poster-year {
   position: absolute;
   z-index: 2;
@@ -682,6 +690,10 @@ code {
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(8, 10, 15, 0.82);
+}
+.poster-year.is-alive {
+  background: rgba(16, 185, 129, 0.9);
+  color: #04130d;
 }
 .poster-play {
   position: absolute;
@@ -869,7 +881,7 @@ code {
 
 .vod-player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 11px; overflow: hidden; }
 .vod-player-wrap video { width: 100%; height: 100%; object-fit: contain; }
-.vod-loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 10, 15, 0.78); font-weight: 600; font-size: 0.9rem; }
+.vod-loading { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 18px 24px; text-align: center; background: rgba(8, 10, 15, 0.92); font-weight: 600; font-size: 0.92rem; line-height: 1.45; }
 .episodes-wrap h3 { margin: 8px 0 6px; font-size: 0.92rem; }
 .episodes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 7px; max-height: 200px; overflow-y: auto; }
 .ep-btn { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); text-align: left; font-size: 0.82rem; cursor: pointer; }

@@ -18,6 +18,7 @@ import {
 } from './m3u.js';
 import { fetchXtreamLivePlaylist, fetchXtreamVod } from './xtream.js';
 import { fetchArchiveCollection, searchArchive, resolveArchiveItem, YEAR_FILTERS } from './archive.js';
+import { fetchSpanishFastCatalog, fetchGlobalFastCatalog } from './vod-live.js';
 import { fetchAllCommunityPlugins, PLUGIN_CATEGORIES } from './plugins.js';
 import { fetchRadioStations } from './radio.js';
 import { fetchThemeFromPluginRepo, applyCustomPluginTheme, clearCustomPluginTheme } from './themes.js';
@@ -67,18 +68,21 @@ const state = {
   // Sources view tabs
   srcTab: 'tv',
   listRegionFilter: 'Todas',
-  // VOD state + Archive toggle
+  // VOD state (fast_es | fast_global | vod) + Archive toggle
   archiveEnabled: true,
+  moviesMode: 'fast_es',
   movies: [],
   moviesPage: 1,
-  moviesYear: '2010s',
-  moviesSort: 'newest',
+  moviesYear: 'all',
+  moviesSort: 'popular',
   moviesQuery: '',
+  seriesMode: 'fast_es',
   series: [],
   seriesPage: 1,
   seriesYear: 'all',
-  seriesSort: 'newest',
+  seriesSort: 'popular',
   seriesQuery: '',
+  kidsMode: 'fast_es',
   kids: [],
   kidsPage: 1,
   kidsQuery: '',
@@ -944,6 +948,33 @@ function requestToggleArchive() {
   });
 }
 
+function syncVodModeControls(kind) {
+  const mode = state[kind + 'Mode'] || 'fast_es';
+  const isVod = mode === 'vod';
+  document.querySelectorAll(`[data-vodmode-${kind}]`).forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset['vodmode' + kind.charAt(0).toUpperCase() + kind.slice(1)] === mode);
+  });
+
+  const toggleEl = (id, show) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('hidden', !show);
+  };
+
+  if (kind === 'movies' || kind === 'series') {
+    toggleEl(kind + 'YearBtn', isVod);
+    toggleEl(kind + 'ArchiveToggle', isVod);
+    toggleEl(kind + 'LoadMore', isVod && state.archiveEnabled);
+    if (kind === 'movies') toggleEl('moviesPosterToggle', isVod);
+    const yp = document.getElementById(kind + 'YearPanel');
+    const sp = document.getElementById(kind + 'SortPanel');
+    if (yp) yp.classList.add('hidden');
+    if (sp) sp.classList.add('hidden');
+  } else if (kind === 'kids') {
+    toggleEl('kidsArchiveToggle', isVod);
+    toggleEl('kidsLoadMore', isVod && state.archiveEnabled);
+  }
+}
+
 function renderVodFilterPanels(kind) {
   if (kind !== 'movies' && kind !== 'series') return;
   const yearKey = state[kind + 'Year'];
@@ -974,7 +1005,8 @@ function renderVodFilterPanels(kind) {
       state[kind + 'Sort'] = b.dataset.vodSort;
       document.getElementById(kind + 'SortPanel').classList.add('hidden');
       renderVodFilterPanels(kind);
-      loadVodSection(kind, false);
+      if (state[kind + 'Mode'] === 'vod') loadVodSection(kind, false);
+      else renderVodGrid(kind, state[kind]);
     });
   });
 }
@@ -982,13 +1014,39 @@ function renderVodFilterPanels(kind) {
 async function loadVodSection(kind, append = false) {
   const grid = document.getElementById(kind + 'Grid');
   const pageKey = kind + 'Page';
+  const mode = state[kind + 'Mode'] || 'fast_es';
   const queryText = (state[kind + 'Query'] || '').trim();
   const yearFilter = state[kind + 'Year'] || 'all';
   const sortMode = state[kind + 'Sort'] || 'newest';
 
+  syncVodModeControls(kind);
+
+  if (mode !== 'vod') {
+    if (append) return;
+    grid.innerHTML = '<div class="empty-state">Cargando canales 24/7 en vivo...</div>';
+    try {
+      let xtItems = [];
+      if (kind === 'movies') {
+        const xtPl = getActiveLists().find((l) => l.type === 'xtream' && l.xtream);
+        if (xtPl) {
+          xtItems = await fetchXtreamVod({ ...xtPl.xtream, ua: getOwnServerConfig().ua }).catch(() => []);
+        }
+      }
+      const fastItems = mode === 'fast_es'
+        ? await fetchSpanishFastCatalog(kind)
+        : await fetchGlobalFastCatalog(kind);
+      const merged = [...xtItems, ...fastItems];
+      state[kind] = merged;
+      renderVodGrid(kind, merged);
+    } catch (err) {
+      grid.innerHTML = `<div class="empty-state">No se pudo cargar el catálogo 24/7: ${escapeHtml(err.message)}</div>`;
+    }
+    return;
+  }
+
   if (!append) {
     state[pageKey] = 1;
-    grid.innerHTML = '<div class="empty-state">Cargando títulos...</div>';
+    grid.innerHTML = '<div class="empty-state">Cargando títulos VOD...</div>';
   } else {
     state[pageKey] += 1;
   }
@@ -1019,46 +1077,85 @@ async function loadVodSection(kind, append = false) {
 
 function renderVodGrid(kind, items) {
   const grid = document.getElementById(kind + 'Grid');
+  const mode = state[kind + 'Mode'] || 'fast_es';
+  const isLiveCatalog = mode !== 'vod';
+  grid.classList.toggle('is-live-grid', isLiveCatalog);
+
   const q = (state[kind + 'Query'] || state.search || '').trim().toLowerCase();
-  let list = q ? items.filter((x) => x.title.toLowerCase().includes(q) || (x.year || '').includes(q)) : [...items];
+  let list = q
+    ? items.filter((x) => `${x.title || ''} ${x.year || ''} ${x.group || ''} ${x.originName || ''}`.toLowerCase().includes(q))
+    : [...items];
 
   const sortMode = state[kind + 'Sort'] || 'newest';
-  if (sortMode === 'newest') list.sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
-  else if (sortMode === 'az') list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
+  if (isLiveCatalog) {
+    // Ocultar automáticamente señales que fallaron la verificación CORS/HLS si hay señales activas disponibles
+    if (list.some((x) => x.isLiveStream && state.aliveUrls.has(x.streamUrl))) {
+      list = list.filter((x) => !x.isLiveStream || !state.deadUrls.has(x.streamUrl));
+    }
+    if (sortMode === 'az') {
+      list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
+    } else {
+      // Priorizar señales verificadas activas (● 24/7) arriba del todo
+      const score = (x) => {
+        if (!x.isLiveStream) return 3;
+        if (state.aliveUrls.has(x.streamUrl)) return 2;
+        return 1;
+      };
+      list.sort((a, b) => score(b) - score(a));
+    }
+  } else {
+    if (sortMode === 'newest') list.sort((a, b) => Number(b.year || 0) - Number(a.year || 0));
+    else if (sortMode === 'az') list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es'));
+  }
 
   if (!list.length) {
-    if (!state.archiveEnabled) {
+    if (!isLiveCatalog && !state.archiveEnabled) {
       grid.innerHTML = `
         <div class="empty-state">
           <p style="margin:0 0 10px">Las listas antiguas de Internet Archive están <strong>desactivadas</strong>.</p>
-          <p class="muted" style="margin-bottom:12px">Agrega una cuenta <strong>Xtream Codes</strong> en Listas y Plugins o reactiva Clásicos Archive arriba si quieres ver títulos de dominio público.</p>
-          <button type="button" class="btn btn-primary" id="emptyGoXtreamBtn">Ir a Listas y Plugins</button>
+          <p class="muted" style="margin-bottom:12px">Usa el modo <strong>24/7 ES</strong> para ver cine y series en vivo ahora mismo, o agrega tu cuenta <strong>Xtream Codes</strong>.</p>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" id="emptyBackFastBtn">📺 Ver canales 24/7 ES</button>
+            <button type="button" class="btn btn-soft" id="emptyGoXtreamBtn">Ir a Listas y Plugins</button>
+          </div>
         </div>`;
+      const fBtn = document.getElementById('emptyBackFastBtn');
+      if (fBtn) {
+        fBtn.addEventListener('click', () => {
+          state[kind + 'Mode'] = 'fast_es';
+          syncVodModeControls(kind);
+          loadVodSection(kind, false);
+        });
+      }
       const btn = document.getElementById('emptyGoXtreamBtn');
       if (btn) btn.addEventListener('click', () => switchView('sources'));
       return;
     }
-    grid.innerHTML = '<div class="empty-state">Sin resultados para este filtro de año/búsqueda. Prueba elegir "Todos los años" o buscar otro término.</div>';
+    grid.innerHTML = '<div class="empty-state">Sin resultados para esta búsqueda o filtro. Prueba otro término o cambia de pestaña arriba.</div>';
     return;
   }
 
+  const fallbackIcon = kind === 'series' ? '📺' : kind === 'kids' ? '✨' : '🎬';
+
   grid.innerHTML = list
     .map((item) => {
-      const enhanced = getEnhancedPosterUrl(item);
+      const enhanced = item.isLiveStream ? (item.poster || '') : getEnhancedPosterUrl(item);
+      const isAlive = item.isLiveStream && state.aliveUrls.has(item.streamUrl);
+      const badgeLabel = item.isLiveStream ? (isAlive ? '● 24/7' : '24/7') : (item.year || '');
       return `
         <button type="button" class="media-card" data-vod-id="${escapeAttr(item.id)}">
-          <div class="poster-box">
+          <div class="poster-box ${item.isLiveStream ? 'is-live-card' : ''}">
             <div class="poster-fallback" aria-hidden="true">
-              <span class="poster-fallback-icon">🎬</span>
+              <span class="poster-fallback-icon">${fallbackIcon}</span>
               <span class="poster-fallback-title">${escapeHtml(item.title)}</span>
             </div>
-            ${enhanced ? `<img src="${escapeAttr(enhanced)}" alt="${escapeAttr(item.title)}" loading="lazy" onerror="if(this.dataset.tried!=='1'&&this.src!=='${escapeAttr(item.poster || '')}'){this.dataset.tried='1';this.src='${escapeAttr(item.poster || '')}';}else{this.style.display='none';}" />` : ''}
-            ${item.year ? `<span class="poster-year">${escapeHtml(item.year)}</span>` : ''}
+            ${enhanced ? `<img src="${escapeAttr(enhanced)}" alt="${escapeAttr(item.title)}" loading="lazy" onload="if(this.previousElementSibling)this.previousElementSibling.style.display='none'" onerror="if(this.dataset.tried!=='1'&&'${escapeAttr(item.poster || '')}'&&this.src!=='${escapeAttr(item.poster || '')}'){this.dataset.tried='1';this.src='${escapeAttr(item.poster || '')}';}else{this.style.display='none';}" />` : ''}
+            ${badgeLabel ? `<span class="poster-year ${isAlive ? 'is-alive' : ''}">${escapeHtml(badgeLabel)}</span>` : ''}
             <div class="poster-play"><span>▶</span></div>
           </div>
           <div class="media-body">
             <div class="media-title">${escapeHtml(item.title)}</div>
-            <div class="media-meta">${escapeHtml(item.originName || item.sourceTag || 'VOD')}</div>
+            <div class="media-meta">${escapeHtml(isAlive ? `Activa · ${item.originName || '24/7'}` : (item.originName || item.sourceTag || 'VOD'))}</div>
           </div>
         </button>
       `;
@@ -1082,14 +1179,40 @@ async function openVodModal(item, episodeName = null) {
   const epsList = document.getElementById('vodEpisodesList');
 
   destroyLivePlayer(document.getElementById('liveVideo'));
+  const radioAudio = document.getElementById('radioAudio');
+  if (radioAudio && !radioAudio.paused) radioAudio.pause();
+
+  video.ontimeupdate = null;
+  destroyLivePlayer(video);
+
   modal.classList.remove('hidden');
   document.getElementById('vodBadge').textContent = item.originName || (item.kind === 'series' ? 'Serie' : item.kind === 'kids' ? 'Animación' : 'Película');
   document.getElementById('vodTitle').textContent = item.title;
   document.getElementById('vodDesc').textContent = item.overview || '';
   loading.classList.remove('hidden');
-  loading.textContent = 'Buscando mejor calidad de video...';
+  loading.textContent = item.isLiveStream ? 'Conectando señal 24/7 en vivo...' : 'Buscando mejor calidad de video...';
   epsWrap.classList.add('hidden');
   updateVodFavBtn();
+
+  // Canales 24/7 de Cine / Series / Anime (HLS en vivo)
+  if (item.isLiveStream && item.streamUrl) {
+    playLiveStream(video, item.streamUrl, {
+      forceProxy: state.forceProxy,
+      onStatus: (st) => {
+        if (st === 'ready') {
+          loading.classList.add('hidden');
+        } else if (st === 'retrying_proxy') {
+          loading.classList.remove('hidden');
+          loading.textContent = 'Reintentando señal vía proxy...';
+        }
+      },
+      onError: (msg) => {
+        loading.classList.remove('hidden');
+        loading.textContent = `${msg} Prueba otro canal con punto verde (● 24/7).`;
+      },
+    });
+    return;
+  }
 
   try {
     const resolved = item.directUrl
@@ -1124,9 +1247,8 @@ async function openVodModal(item, episodeName = null) {
 
 function closeVodModal() {
   const video = document.getElementById('vodVideo');
-  video.pause();
-  video.removeAttribute('src');
-  video.load();
+  video.ontimeupdate = null;
+  destroyLivePlayer(video);
   document.getElementById('vodModal').classList.add('hidden');
 }
 
@@ -1278,6 +1400,9 @@ async function loadHealthData() {
     state.aliveUrls = new Set(Array.isArray(data.alive) ? data.alive : []);
     state.deadUrls = new Set(Array.isArray(data.dead) ? data.dead : []);
     if (state.view === 'live') renderChannels();
+    else if (['movies', 'series', 'kids'].includes(state.view) && state[state.view].length) {
+      renderVodGrid(state.view, state[state.view]);
+    }
   } catch (_) {}
 }
 
@@ -1297,14 +1422,19 @@ function switchView(view) {
   });
 
   if (view === 'movies') {
+    syncVodModeControls('movies');
     renderVodFilterPanels('movies');
     if (!state.movies.length) loadVodSection('movies');
   }
   if (view === 'series') {
+    syncVodModeControls('series');
     renderVodFilterPanels('series');
     if (!state.series.length) loadVodSection('series');
   }
-  if (view === 'kids' && !state.kids.length) loadVodSection('kids');
+  if (view === 'kids') {
+    syncVodModeControls('kids');
+    if (!state.kids.length) loadVodSection('kids');
+  }
   if (view === 'radio' && !state.radioStations.length) loadRadioView();
   if (view === 'favorites') renderFavorites();
   if (view === 'sources') {
@@ -1545,6 +1675,23 @@ async function init() {
     renderAllPluginsPanel();
   });
 
+  // VOD mode pills (24/7 ES / Global / A la carta VOD)
+  ['movies', 'series', 'kids'].forEach((kind) => {
+    const dataKey = 'vodmode' + kind.charAt(0).toUpperCase() + kind.slice(1);
+    document.querySelectorAll(`[data-vodmode-${kind}]`).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.dataset[dataKey];
+        if (!nextMode || state[kind + 'Mode'] === nextMode) return;
+        state[kind + 'Mode'] = nextMode;
+        state[kind + 'Query'] = '';
+        const inp = document.getElementById(kind + 'SearchInput');
+        if (inp) inp.value = '';
+        syncVodModeControls(kind);
+        loadVodSection(kind, false);
+      });
+    });
+  });
+
   // VOD inline search, year/sort collapsible menus, and Archive toggle
   ['movies', 'series'].forEach((kind) => {
     const panels = [kind + 'YearPanel', kind + 'SortPanel'];
@@ -1557,7 +1704,8 @@ async function init() {
     document.getElementById(kind + 'SearchForm').addEventListener('submit', (e) => {
       e.preventDefault();
       state[kind + 'Query'] = document.getElementById(kind + 'SearchInput').value.trim();
-      loadVodSection(kind, false);
+      if (state[kind + 'Mode'] === 'vod') loadVodSection(kind, false);
+      else renderVodGrid(kind, state[kind]);
     });
     document.getElementById(kind + 'SearchInput').addEventListener('input', (e) => {
       state[kind + 'Query'] = e.target.value;
@@ -1570,7 +1718,8 @@ async function init() {
   document.getElementById('kidsSearchForm').addEventListener('submit', (e) => {
     e.preventDefault();
     state.kidsQuery = document.getElementById('kidsSearchInput').value.trim();
-    loadVodSection('kids', false);
+    if (state.kidsMode === 'vod') loadVodSection('kids', false);
+    else renderVodGrid('kids', state.kids);
   });
   document.getElementById('kidsSearchInput').addEventListener('input', (e) => {
     state.kidsQuery = e.target.value;
