@@ -1,5 +1,5 @@
 // Reproductor unificado HLS + MP4/WebM para nexoratv (soporta instancias independientes para TV en Vivo y Modal VOD/24-7)
-import { buildProxyUrl, getOwnServerConfig } from './m3u.js';
+import { buildProxyUrl, getOwnServerConfig, hasLocalProxy } from './m3u.js';
 
 const hlsInstances = new WeakMap();
 
@@ -15,11 +15,25 @@ export function destroyLivePlayer(videoEl) {
   videoEl.load();
 }
 
+function safeAutoPlay(videoEl, onStatus) {
+  const p = videoEl.play();
+  if (!p || typeof p.catch !== 'function') return;
+  p.catch((err) => {
+    if (err && err.name === 'NotAllowedError' && !videoEl.muted) {
+      videoEl.muted = true;
+      onStatus && onStatus('muted_autoplay');
+      videoEl.play().catch(() => {});
+    }
+  });
+}
+
 export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, onError } = {}) {
   destroyLivePlayer(videoEl);
   const ownCfg = getOwnServerConfig();
-  const targetUrl = forceProxy ? buildProxyUrl(rawUrl, ownCfg.ua) : rawUrl;
-  let retriedWithProxy = forceProxy;
+  const canProxy = hasLocalProxy();
+  const useProxyNow = forceProxy && canProxy;
+  const targetUrl = useProxyNow ? buildProxyUrl(rawUrl, ownCfg.ua) : rawUrl;
+  let retriedWithProxy = useProxyNow || !canProxy;
 
   const tryStart = (url) => {
     const isHls = /\.m3u8(\?|$)/i.test(rawUrl) || /m3u8|hls|live/i.test(rawUrl);
@@ -28,20 +42,45 @@ export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, 
       const hls = new window.Hls({
         enableWorker: true,
         lowLatencyMode: true,
-        backBufferLength: 30,
-        maxBufferLength: 20,
+        startLevel: -1,
+        capLevelToPlayerSize: true,
+        abrEwmaDefaultEstimate: 1800000,
+        backBufferLength: 15,
+        maxBufferLength: 16,
+        maxMaxBufferLength: 30,
+        manifestLoadingTimeOut: 8000,
+        fragLoadingTimeOut: 10000,
+        levelLoadingTimeOut: 8000,
       });
       hlsInstances.set(videoEl, hls);
+      let mediaRecoveries = 0;
+      let netRecoveries = 0;
+
       hls.loadSource(url);
       hls.attachMedia(videoEl);
 
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         onStatus && onStatus('ready');
-        videoEl.play().catch(() => {});
+        safeAutoPlay(videoEl, onStatus);
       });
 
       hls.on(window.Hls.Events.ERROR, (_, data) => {
         if (!data || !data.fatal) return;
+
+        // Auto-recuperación en vivo ante microcortes de red o decodificación en Smart TV
+        if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+          mediaRecoveries++;
+          hls.recoverMediaError();
+          return;
+        }
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRecoveries < 1 && data.details !== 'manifestLoadError') {
+          netRecoveries++;
+          setTimeout(() => {
+            if (hlsInstances.get(videoEl) === hls) hls.startLoad();
+          }, 300);
+          return;
+        }
+
         if (!retriedWithProxy) {
           retriedWithProxy = true;
           onStatus && onStatus('retrying_proxy');
@@ -59,7 +98,7 @@ export function playLiveStream(videoEl, rawUrl, { forceProxy = false, onStatus, 
     videoEl.src = url;
     videoEl.onloadedmetadata = () => {
       onStatus && onStatus('ready');
-      videoEl.play().catch(() => {});
+      safeAutoPlay(videoEl, onStatus);
     };
     videoEl.onerror = () => {
       if (!retriedWithProxy) {

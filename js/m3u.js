@@ -232,6 +232,13 @@ export function serializeM3U(channels) {
   return lines.join('\n') + '\n';
 }
 
+export function hasLocalProxy() {
+  if (typeof location === 'undefined') return false;
+  if (location.protocol === 'file:') return false;
+  if (/\.github\.io$/i.test(location.hostname)) return false;
+  return true;
+}
+
 export function buildProxyUrl(targetUrl, userAgent = '') {
   const params = new URLSearchParams({ url: targetUrl });
   if (userAgent) params.set('ua', userAgent);
@@ -251,7 +258,7 @@ export async function fetchM3uFromUrl(url, sourceName = 'M3U', listId = 'custom'
         if (direct.ok) text = await direct.text();
       } catch (_) {}
 
-      if (!text) {
+      if (!text && hasLocalProxy()) {
         const proxied = await fetch(buildProxyUrl(target, ownCfg.ua));
         if (proxied.ok) text = await proxied.text();
       }

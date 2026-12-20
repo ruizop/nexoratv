@@ -7,10 +7,23 @@
   <title>nexoratv — TV en Vivo, Películas y Series</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=10" />
+  <link rel="stylesheet" href="css/styles.css?v=11" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
 </head>
 <body>
+  <div id="appSplash" class="app-splash" aria-hidden="true">
+    <div class="splash-logo">
+      <span class="splash-mark">
+        <svg viewBox="0 0 28 28" fill="none">
+          <rect x="2" y="5" width="24" height="15" rx="3.5" stroke="currentColor" stroke-width="2.3"/>
+          <polygon points="11.5,9.5 18,12.5 11.5,15.5" fill="currentColor"/>
+          <line x1="9" y1="23.5" x2="19" y2="23.5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span>nexoratv</span>
+    </div>
+    <div class="splash-sub">Iniciando TV en Vivo · Películas · Series...</div>
+  </div>
   <div class="app-shell">
     <!-- Left Navigation Rail (Desktop & Smart TV) + Mobile Slide-over Drawer -->
     <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
@@ -73,7 +86,8 @@
           <button class="dot dot-amber" data-theme-pick="amber" title="Ámbar"></button>
         </div>
         <button id="resetPluginThemeBtn" class="link-btn hidden" type="button">Volver al tema clásico</button>
-        <div class="remote-hint">TV + Celular · Teclado OK</div>
+        <a href="./apk/?guide=1" class="install-tv-link" target="_blank" rel="noopener">📲 Instalar en Smart TV</a>
+        <div class="remote-hint">TV + Celular · Control OK</div>
       </div>
     </aside>
 
@@ -165,6 +179,15 @@
                     <button id="fsFavChannelBtn" class="btn" type="button" title="Favorito">♡</button>
                     <button id="fsExitLiveBtn" class="btn btn-primary" type="button">✕ Salir</button>
                   </div>
+                </div>
+              </div>
+
+              <!-- TV Channel Zap OSD (Banner flotante al cambiar de canal o marcar número 0-9) -->
+              <div id="tvZapOsd" class="tv-zap-osd" aria-hidden="true">
+                <span id="tvZapNum" class="tv-zap-num">CH 01</span>
+                <div class="tv-zap-info">
+                  <div id="tvZapName" class="tv-zap-name">TV en Vivo</div>
+                  <div id="tvZapSub" class="tv-zap-sub">EN VIVO</div>
                 </div>
               </div>
 
@@ -623,6 +646,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

@@ -1314,6 +1314,129 @@ html.tv-mode .brand:focus {
   transform: scale(1.03);
   z-index: 5;
 }
+html.tv-mode .install-tv-link { display: none !important; }
+html.tv-mode .channel-row { padding: 11px 12px; font-size: 0.96rem; }
+html.tv-mode .nav-item { padding: 12px 14px; font-size: 0.98rem; }
+
+/* Native Boot Splash Screen (GPU opacity fade-out) */
+.app-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(circle at 50% 42%, #181c2b 0%, #080a0f 75%);
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+.app-splash.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.splash-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.splash-mark {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 8px 28px var(--accent-glow);
+}
+.splash-mark svg { width: 28px; height: 28px; }
+.splash-sub {
+  font-size: 0.85rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+/* TV Channel Zap OSD Banner (Floating MagisTV / Cable TV style) */
+.tv-zap-osd {
+  position: absolute;
+  left: 18px;
+  bottom: 22px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(8, 10, 15, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.tv-zap-osd.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.tv-zap-num {
+  min-width: 48px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.05rem;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+.tv-zap-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(360px, 60vw);
+}
+.tv-zap-name {
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-zap-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Sidebar Install TV shortcut (hidden on TV itself) */
+.install-tv-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 10px;
+  margin-top: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.install-tv-link:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--accent);
+}
 
 /* Responsive Breakpoints (Tablet & Mobile Parity) */
 @media (max-width: 960px) {

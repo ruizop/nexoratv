@@ -1,5 +1,5 @@
 // Service Worker liviano para PWA instalable de nexoratv
-const CACHE_NAME = 'nexoratv-shell-v10';
+const CACHE_NAME = 'nexoratv-shell-v11';
 const SHELL_ASSETS = [
   './',
   './index.html',

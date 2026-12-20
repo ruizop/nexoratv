@@ -15,6 +15,7 @@ import {
   fetchM3uFromUrl,
   getOwnServerConfig,
   saveOwnServerConfig,
+  hasLocalProxy,
 } from './m3u.js';
 import {
   fetchXtreamLivePlaylist,
@@ -52,7 +53,7 @@ import {
   clearSubtitleTracks,
   applySubtitleTrack,
 } from './player.js';
-import { initTvNavigation } from './tv-nav.js';
+import { initTvNavigation, isSmartTvEnvironment } from './tv-nav.js';
 
 const THEME_KEY = 'nexoratv_theme_v1';
 
@@ -478,11 +479,69 @@ function renderChannels() {
   });
 }
 
+let tvZapOsdTimer = null;
+let numericZapBuffer = '';
+let numericZapTimer = null;
+
+function showTvZapOsd(channelNumLabel, name, sub = 'EN VIVO', durationMs = 2400) {
+  const osd = document.getElementById('tvZapOsd');
+  if (!osd) return;
+  document.getElementById('tvZapNum').textContent = channelNumLabel;
+  document.getElementById('tvZapName').textContent = name;
+  document.getElementById('tvZapSub').textContent = sub;
+  osd.classList.add('visible');
+  clearTimeout(tvZapOsdTimer);
+  tvZapOsdTimer = setTimeout(() => osd.classList.remove('visible'), durationMs);
+}
+
+function syncPlayingChannelHighlight(ch) {
+  const listEl = document.getElementById('channelList');
+  if (!listEl) return;
+  const rows = listEl.querySelectorAll('.channel-row');
+  let activeRow = null;
+  rows.forEach((row) => {
+    const idx = Number(row.dataset.chIdx);
+    const item = state.filteredChannels[idx];
+    const isPlaying = Boolean(item && ch && item.url === ch.url);
+    row.classList.toggle('playing', isPlaying);
+    row.setAttribute('aria-selected', isPlaying ? 'true' : 'false');
+    if (isPlaying) activeRow = row;
+  });
+  if (activeRow) {
+    activeRow.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+  }
+}
+
+function handleNumericZapDigit(digit) {
+  if (state.view !== 'live' || !state.filteredChannels.length) return;
+  numericZapBuffer = (numericZapBuffer + digit).slice(-3);
+  const num = Number(numericZapBuffer);
+  const previewCh = num >= 1 && num <= state.filteredChannels.length ? state.filteredChannels[num - 1] : null;
+  showTvZapOsd(
+    `CH ${numericZapBuffer.padStart(2, '0')}`,
+    previewCh ? previewCh.name : 'Sintonizando número...',
+    previewCh ? `${previewCh.group || 'General'} · Esperando...` : `Canales disponibles: 1–${state.filteredChannels.length}`,
+    1200
+  );
+  clearTimeout(numericZapTimer);
+  numericZapTimer = setTimeout(() => {
+    const targetNum = Number(numericZapBuffer);
+    numericZapBuffer = '';
+    if (targetNum >= 1 && targetNum <= state.filteredChannels.length) {
+      selectChannel(state.filteredChannels[targetNum - 1]);
+    }
+  }, 850);
+}
+
 function selectChannel(ch) {
   state.currentChannel = ch;
   state.lastChannel = ch;
   setMeta('lastChannel', ch).catch(() => {});
-  renderChannels();
+  syncPlayingChannelHighlight(ch);
+
+  const chIdx = state.filteredChannels.findIndex((c) => c.url === ch.url);
+  const chNumLabel = chIdx >= 0 ? `CH ${String(chIdx + 1).padStart(2, '0')}` : 'TV';
+  showTvZapOsd(chNumLabel, ch.name, `${ch.group || 'General'} · Conectando...`, 2600);
 
   // Pausar radio si estaba sonando
   const radioAudio = document.getElementById('radioAudio');
@@ -515,6 +574,13 @@ function selectChannel(ch) {
         overlay.classList.add('hidden');
         dot.classList.add('on');
         metaEl.textContent = `${ch.group || 'General'} · En vivo`;
+        showTvZapOsd(chNumLabel, ch.name, `${ch.group || 'General'} · EN VIVO`, 2200);
+      } else if (status === 'muted_autoplay') {
+        const muteBtn = document.getElementById('muteLiveBtn');
+        const fsMuteBtn = document.getElementById('fsMuteLiveBtn');
+        if (muteBtn) muteBtn.textContent = '🔇';
+        if (fsMuteBtn) fsMuteBtn.textContent = '🔇';
+        metaEl.textContent = `${ch.group || 'General'} · En vivo (pulsa 🔇 para sonido)`;
       } else if (status === 'retrying_proxy') {
         metaEl.textContent = `${ch.group || 'General'} · Reintentando con proxy...`;
       }
@@ -1841,8 +1907,23 @@ async function init() {
     await setMeta('initializedV2', true);
   }
 
+  // Ocultar botón Proxy en entornos estáticos (GitHub Pages / Samsung Tizen file://) donde no hay /api/proxy
+  if (!hasLocalProxy()) {
+    const proxyBtn = document.getElementById('proxyToggleBtn');
+    if (proxyBtn) proxyBtn.classList.add('hidden');
+  }
+
+  const dismissSplash = () => {
+    const sp = document.getElementById('appSplash');
+    if (sp && !sp.classList.contains('is-hidden')) {
+      sp.classList.add('is-hidden');
+      setTimeout(() => { if (sp.parentNode) sp.remove(); }, 340);
+    }
+  };
+  setTimeout(dismissSplash, 2200);
+
   // Cargar verificación diaria de canales vivos (data/health.json)
-  loadHealthData();
+  await loadHealthData();
 
   syncArchiveToggleButtons();
   updateActiveBadges();
@@ -1853,6 +1934,21 @@ async function init() {
   if (state.lastChannel && state.lastChannel.name) {
     document.getElementById('playFirstChannelBtn').textContent = `▶ Retomar: ${state.lastChannel.name}`;
   }
+
+  // En Smart TV (Samsung Tizen / Xiaomi TV Box / ?tv=1), arrancar directo sintonizando el último canal o primero en vivo
+  if (isSmartTvEnvironment() && state.filteredChannels.length) {
+    const startCh =
+      (state.lastChannel && state.filteredChannels.find((c) => c.url === state.lastChannel.url)) ||
+      state.filteredChannels.find((c) => state.aliveUrls.has(c.url)) ||
+      state.filteredChannels[0];
+    if (startCh) {
+      selectChannel(startCh);
+      const playingRow = document.querySelector('.channel-row.playing');
+      if (playingRow) playingRow.focus({ preventScroll: true });
+    }
+  }
+
+  dismissSplash();
 
   // Mobile Drawer controls
   document.getElementById('openMobileMenuBtn').addEventListener('click', openMobileDrawer);
@@ -2383,12 +2479,11 @@ async function init() {
   document.getElementById('fsFavChannelBtn').addEventListener('click', toggleFavChannel);
   document.getElementById('fsExitLiveBtn').addEventListener('click', () => exitAnyFullscreen(document.getElementById('livePlayerBox')));
 
-  // Global topbar search
+  // Global topbar search (con debounce 140ms para cero tirones en TV y celular)
   const searchInput = document.getElementById('globalSearch');
   const clearBtn = document.getElementById('clearSearchBtn');
-  searchInput.addEventListener('input', () => {
-    state.search = searchInput.value;
-    clearBtn.classList.toggle('hidden', !state.search);
+  let searchDebounce = null;
+  const applyCurrentViewSearch = () => {
     if (state.view === 'live') renderChannels();
     else if (state.view === 'live247') renderLive247Grid();
     else if (state.view === 'radio') renderRadioGrid();
@@ -2399,6 +2494,12 @@ async function init() {
       if (state.srcTab === 'plugins') renderAllPluginsPanel();
       else renderSourcesView();
     }
+  };
+  searchInput.addEventListener('input', () => {
+    state.search = searchInput.value;
+    clearBtn.classList.toggle('hidden', !state.search);
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(applyCurrentViewSearch, 140);
   });
   searchInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && ['movies', 'series', 'kids'].includes(state.view)) {
@@ -2407,19 +2508,11 @@ async function init() {
     }
   });
   clearBtn.addEventListener('click', () => {
+    clearTimeout(searchDebounce);
     searchInput.value = '';
     state.search = '';
     clearBtn.classList.add('hidden');
-    if (state.view === 'live') renderChannels();
-    else if (state.view === 'live247') renderLive247Grid();
-    else if (state.view === 'radio') renderRadioGrid();
-    else if (state.view === 'movies') renderVodGrid('movies', state.movies);
-    else if (state.view === 'series') renderVodGrid('series', state.series);
-    else if (state.view === 'kids') renderVodGrid('kids', state.kids);
-    else if (state.view === 'sources') {
-      if (state.srcTab === 'plugins') renderAllPluginsPanel();
-      else renderSourcesView();
-    }
+    applyCurrentViewSearch();
   });
 
   // Navegación inteligente Smart TV (Samsung Tizen + Xiaomi TV Box + Teclado) y jerarquía del botón Atrás
@@ -2466,6 +2559,7 @@ async function init() {
   initTvNavigation({
     onBack: handleBackNavigation,
     onZap: zapChannel,
+    onDigit: handleNumericZapDigit,
     onToggleFullscreen: () => {
       if (state.view === 'live') toggleCinemaFullscreen(document.getElementById('livePlayerBox'));
       else if (state.currentVod) toggleCinemaFullscreen(document.getElementById('vodPlayerWrap'));

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#080a0f" />
+  <title>Instalar nexoratv — Xiaomi TV Box, Android TV y Samsung Tizen</title>
+  <style>
+    :root {
+      --bg: #080a0f;
+      --card: #121622;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #e50914;
+      --accent-glow: rgba(229, 9, 20, 0.35);
+      --text: #f3f5fa;
+      --muted: #98a2b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #191e30 0%, var(--bg) 65%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+      display: grid;
+      gap: 16px;
+    }
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.5rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 6px 20px var(--accent-glow);
+    }
+    h1 { margin: 6px 0 8px; font-size: 1.35rem; }
+    p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; font-size: 0.95rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 24px;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 8px 24px var(--accent-glow);
+    }
+    .btn-primary:focus, .btn-primary:hover {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+      transform: scale(1.03);
+    }
+    .btn-soft {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-soft:focus, .btn-soft:hover {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .code-box {
+      position: relative;
+      background: #090c14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      color: #dbe4ff;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      margin: 8px 0;
+    }
+    .status {
+      font-size: 0.85rem;
+      color: #4ade80;
+      margin-top: 10px;
+      min-height: 1.2em;
+    }
+    ol {
+      margin: 8px 0 0;
+      padding-left: 20px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+    ol strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <div class="brand">
+        <span class="mark">▶</span>
+        <span>nexoratv</span>
+      </div>
+      <h1>Instalar app en Smart TV o TV Box</h1>
+      <p id="autoHint">Descarga directa del instalador oficial optimizado 60 FPS para control remoto.</p>
+      <div class="actions">
+        <a id="apkDownloadBtn" class="btn btn-primary" href="https://github.com/ruizop/nexoratv/releases/download/v1.0-latest/nexoratv-android-tv.apk">
+          ⬇️ Descargar APK (Xiaomi TV Box / Android TV)
+        </a>
+        <a class="btn btn-soft" href="../">🌐 Abrir versión Web</a>
+      </div>
+      <div id="dlStatus" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>📺 Xiaomi TV Box 3ª Gen / Google TV (en 2 minutos)</h2>
+      <ol>
+        <li>Instala <strong>Downloader by AFTVnews</strong> desde Play Store en tu TV Box.</li>
+        <li>Activa <strong>Instalar apps desconocidas</strong> para Downloader en Configuración.</li>
+        <li>En Downloader escribe solo esta dirección corta y presiona <strong>Go</strong>:</li>
+      </ol>
+      <div class="code-box">ruizop.github.io/nexoratv/apk</div>
+      <p style="margin:6px 0 0;font-size:0.84rem;">La descarga del APK parte sola en 1 segundo. Luego toca <strong>Instalar → Abrir</strong>.</p>
+    </section>
+
+    <section class="card">
+      <h2>🖥️ Samsung Smart TV (Tizen) — 1 solo comando</h2>
+      <p style="margin-bottom:8px;">Con Developer Mode activo en tu Samsung TV y Tizen Studio en tu PC/Mac:</p>
+      <strong style="font-size:0.85rem;">Mac / Linux:</strong>
+      <div class="code-box" id="cmdMac">git clone https://github.com/ruizop/nexoratv.git && cd nexoratv && bash scripts/install-samsung.sh</div>
+      <strong style="font-size:0.85rem;">Windows (PowerShell):</strong>
+      <div class="code-box" id="cmdWin">git clone https://github.com/ruizop/nexoratv.git; cd nexoratv; powershell -ExecutionPolicy Bypass -File scripts/install-samsung.ps1</div>
+      <div class="actions" style="justify-content:flex-start;margin-top:10px;">
+        <button class="btn btn-soft" type="button" onclick="copyCmd('cmdMac', 'Comando Mac/Linux copiado')">📋 Copiar Mac/Linux</button>
+        <button class="btn btn-soft" type="button" onclick="copyCmd('cmdWin', 'Comando Windows copiado')">📋 Copiar Windows</button>
+        <a class="btn btn-soft" href="https://github.com/ruizop/nexoratv/releases/download/v1.0-latest/nexoratv-tizen-unsigned.wgt">📦 Bajar .WGT</a>
+      </div>
+      <p style="margin:10px 0 0;font-size:0.84rem;">El instalador detecta tu TV y tu certificado automáticamente (si no está conectada, solo te pide la IP de la TV).</p>
+    </section>
+  </main>
+
+  <script>
+    const APK_URL = 'https://github.com/ruizop/nexoratv/releases/download/v1.0-latest/nexoratv-android-tv.apk';
+    const isGuideOnly = /[?&]guide=1\b/i.test(location.search);
+    const btn = document.getElementById('apkDownloadBtn');
+    const statusEl = document.getElementById('dlStatus');
+    btn.focus();
+
+    if (!isGuideOnly) {
+      statusEl.textContent = 'Iniciando descarga automática de nexoratv-android-tv.apk...';
+      setTimeout(() => {
+        window.location.href = APK_URL;
+      }, 900);
+    }
+
+    function copyCmd(id, msg) {
+      const text = document.getElementById(id).textContent.trim();
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => { statusEl.textContent = '✓ ' + msg; }).catch(() => {});
+      }
+    }
+  </script>
+</body>
+</html>

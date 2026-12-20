@@ -9,7 +9,7 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"]):not(.hidden)',
 ].join(',');
 
-function isSmartTvEnvironment() {
+export function isSmartTvEnvironment() {
   if (typeof window === 'undefined') return false;
   if (window.tizen) return true;
   const ua = navigator.userAgent || '';
@@ -71,6 +71,18 @@ function findNextSpatial(current, dir, candidates) {
     return preferred;
   }
 
+  // Transición inteligente estilo Netflix/MagisTV entre barra lateral y contenido principal
+  const inSidebar = Boolean(current.closest('#appSidebar'));
+  if (inSidebar && dir === 'ArrowRight') {
+    const contentTarget =
+      candidates.find((el) => el.classList.contains('channel-row') && el.classList.contains('playing')) ||
+      candidates.find((el) => el.classList.contains('channel-row')) ||
+      candidates.find((el) => el.classList.contains('media-card') && el.classList.contains('playing')) ||
+      candidates.find((el) => el.classList.contains('media-card')) ||
+      candidates.find((el) => !el.closest('#appSidebar') && !el.closest('.topbar'));
+    if (contentTarget) return contentTarget;
+  }
+
   const curRect = current.getBoundingClientRect();
   const cx = curRect.left + curRect.width / 2;
   const cy = curRect.top + curRect.height / 2;
@@ -114,10 +126,17 @@ function findNextSpatial(current, dir, candidates) {
       best = el;
     }
   }
+
+  // Si salimos hacia la izquierda desde el contenido hacia la barra lateral, aterrizar en el tab activo
+  if (!inSidebar && dir === 'ArrowLeft' && best && best.closest('#appSidebar')) {
+    const activeTab = candidates.find((el) => el.classList.contains('nav-item') && el.classList.contains('active'));
+    if (activeTab) return activeTab;
+  }
+
   return best;
 }
 
-export function initTvNavigation({ onBack, onZap, onToggleFullscreen } = {}) {
+export function initTvNavigation({ onBack, onZap, onDigit, onToggleFullscreen } = {}) {
   const enableTvMode = () => {
     if (!document.documentElement.classList.contains('tv-mode')) {
       document.documentElement.classList.add('tv-mode');
@@ -174,6 +193,15 @@ export function initTvNavigation({ onBack, onZap, onToggleFullscreen } = {}) {
         e.preventDefault();
       }
       return;
+    }
+
+    // Zapping numérico directo (0-9 en control remoto de TV o teclado)
+    if (!isTextField && tag !== 'SELECT' && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(key)) {
+      if (typeof onDigit === 'function') {
+        e.preventDefault();
+        onDigit(key);
+        return;
+      }
     }
 
     // Controles multimedia universales de control remoto TV
