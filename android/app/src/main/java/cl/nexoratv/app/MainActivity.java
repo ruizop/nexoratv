@@ -2,7 +2,10 @@ package cl.nexoratv.app;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.UiModeManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,14 +14,23 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 public final class MainActivity extends Activity {
-    private static final String APP_URL = "https://ruizop.github.io/nexoratv/";
+    private static final String APP_URL_BASE = "https://ruizop.github.io/nexoratv/";
 
     private FrameLayout root;
     private WebView webView;
+    private WebChromeClient chromeClient;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
+    private long lastExitBackMs = 0L;
+
+    private boolean isTelevision() {
+        UiModeManager uiModeManager = (UiModeManager) getSystemService(UI_MODE_SERVICE);
+        return uiModeManager != null
+                && uiModeManager.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -30,6 +42,10 @@ public final class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#080a0f"));
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -42,12 +58,17 @@ public final class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " nexoratv-android/1.0");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            s.setSafeBrowsingEnabled(false);
+        }
+        String suffix = isTelevision() ? " nexoratv-android-tv/1.1" : " nexoratv-android/1.1";
+        s.setUserAgentString(s.getUserAgentString() + suffix);
 
         webView.setWebViewClient(new WebViewClient());
-        webView.setWebChromeClient(new WebChromeClient() {
+        chromeClient = new WebChromeClient() {
             @Override
             public void onShowCustomView(View view, CustomViewCallback callback) {
                 if (customView != null) {
@@ -71,9 +92,11 @@ public final class MainActivity extends Activity {
                 if (customViewCallback != null) customViewCallback.onCustomViewHidden();
                 webView.setVisibility(View.VISIBLE);
             }
-        });
+        };
+        webView.setWebChromeClient(chromeClient);
 
-        webView.loadUrl(APP_URL);
+        String startUrl = isTelevision() ? (APP_URL_BASE + "?tv=1") : APP_URL_BASE;
+        webView.loadUrl(startUrl);
         webView.requestFocus();
     }
 
@@ -93,12 +116,26 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        if (customView != null) {
-            webView.getWebChromeClient().onHideCustomView();
+        if (customView != null && chromeClient != null) {
+            chromeClient.onHideCustomView();
             return;
         }
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "(function(){return Boolean(window.__nexoraBack && window.__nexoraBack());})()",
+                    value -> {
+                        if ("true".equals(value)) {
+                            return;
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastExitBackMs < 2200) {
+                            finish();
+                        } else {
+                            lastExitBackMs = now;
+                            Toast.makeText(MainActivity.this, "Pulsa Atrás de nuevo para salir de nexoratv", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+            );
             return;
         }
         super.onBackPressed();

@@ -52,6 +52,7 @@ import {
   clearSubtitleTracks,
   applySubtitleTrack,
 } from './player.js';
+import { initTvNavigation } from './tv-nav.js';
 
 const THEME_KEY = 'nexoratv_theme_v1';
 
@@ -1697,14 +1698,21 @@ function playRadioStation(station) {
 }
 
 async function loadHealthData() {
-  try {
-    const res = await fetch('./data/health.json', { cache: 'no-cache' });
-    if (!res.ok) return;
-    const data = await res.json();
+  const applyData = (data) => {
+    if (!data) return;
     state.aliveUrls = new Set(Array.isArray(data.alive) ? data.alive : []);
     state.deadUrls = new Set(Array.isArray(data.dead) ? data.dead : []);
     if (state.view === 'live') renderChannels();
     else if (state.view === 'live247' && state.live247Items.length) renderLive247Grid();
+  };
+  if (typeof window !== 'undefined' && window.__NEXORA_HEALTH__) {
+    applyData(window.__NEXORA_HEALTH__);
+    if (location.protocol === 'file:') return;
+  }
+  try {
+    const res = await fetch('./data/health.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    applyData(await res.json());
   } catch (_) {}
 }
 
@@ -2414,7 +2422,57 @@ async function init() {
     }
   });
 
-  // Keyboard / TV Remote shortcuts
+  // Navegación inteligente Smart TV (Samsung Tizen + Xiaomi TV Box + Teclado) y jerarquía del botón Atrás
+  const handleBackNavigation = () => {
+    const fsDrawer = document.getElementById('fsEpisodesDrawer');
+    if (fsDrawer && !fsDrawer.classList.contains('hidden')) {
+      fsDrawer.classList.add('hidden');
+      return true;
+    }
+    if (document.querySelector('.is-fs-active') || document.fullscreenElement) {
+      exitAnyFullscreen();
+      return true;
+    }
+    if (!document.getElementById('confirmModal').classList.contains('hidden')) {
+      closeConfirmModal();
+      return true;
+    }
+    if (!qModal.classList.contains('hidden')) {
+      qModal.classList.add('hidden');
+      return true;
+    }
+    const sidebar = document.getElementById('appSidebar');
+    if (sidebar && sidebar.classList.contains('mobile-open')) {
+      closeMobileDrawer();
+      return true;
+    }
+    const openPanel = document.querySelector('.collapsible-panel:not(.hidden)');
+    if (openPanel) {
+      closeAllLivePanels();
+      openPanel.classList.add('hidden');
+      return true;
+    }
+    if (state.currentVod) {
+      closeVodModal();
+      return true;
+    }
+    if (state.view !== 'live') {
+      switchView('live');
+      return true;
+    }
+    return false;
+  };
+
+  initTvNavigation({
+    onBack: handleBackNavigation,
+    onZap: zapChannel,
+    onToggleFullscreen: () => {
+      if (state.view === 'live') toggleCinemaFullscreen(document.getElementById('livePlayerBox'));
+      else if (state.currentVod) toggleCinemaFullscreen(document.getElementById('vodPlayerWrap'));
+    },
+  });
+
+  // Keyboard shortcuts complementarios (Ctrl+K, Escape, F)
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -2426,26 +2484,12 @@ async function init() {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     if (e.key === 'Escape') {
-      const anyFs = document.querySelector('.is-fs-active');
-      if (anyFs || document.fullscreenElement) {
-        exitAnyFullscreen();
-        return;
-      }
-      closeVodModal();
-      closeConfirmModal();
-      closeMobileDrawer();
-      closeAllLivePanels();
-      qModal.classList.add('hidden');
+      handleBackNavigation();
       return;
     }
-    if (state.view === 'live') {
-      if (e.key === 'ArrowDown' || e.key === 'ChannelUp') { e.preventDefault(); zapChannel(1); }
-      if (e.key === 'ArrowUp' || e.key === 'ChannelDown') { e.preventDefault(); zapChannel(-1); }
-      if (e.key === 'f' || e.key === 'F') {
-        toggleCinemaFullscreen(document.getElementById('livePlayerBox'));
-      }
-    } else if (state.currentVod && (e.key === 'f' || e.key === 'F')) {
-      toggleCinemaFullscreen(document.getElementById('vodPlayerWrap'));
+    if (e.key === 'f' || e.key === 'F') {
+      if (state.view === 'live') toggleCinemaFullscreen(document.getElementById('livePlayerBox'));
+      else if (state.currentVod) toggleCinemaFullscreen(document.getElementById('vodPlayerWrap'));
     }
   });
 }

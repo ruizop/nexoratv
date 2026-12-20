@@ -1270,6 +1270,51 @@ video::cue {
   box-shadow: 0 0 0 2px var(--accent-glow), 0 10px 22px rgba(0, 0, 0, 0.48);
 }
 
+/* 60 FPS GPU Fluidity for Cards, Rows & Smart TV Mode (Tizen / Xiaomi TV Box / Google TV) */
+.media-card,
+.channel-row,
+.plugin-card {
+  contain: layout style paint;
+}
+.media-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px 260px;
+}
+.channel-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 280px 48px;
+}
+html.tv-mode .topbar,
+html.tv-mode .modal,
+html.tv-mode .vod-side-actions .btn,
+html.tv-mode .vod-sub-bar select,
+html.tv-mode .fs-controls .btn,
+html.tv-mode .fs-controls select,
+html.tv-mode .fs-episodes-drawer {
+  backdrop-filter: none !important;
+}
+html.tv-mode .vod-side-backdrop {
+  filter: blur(18px) brightness(0.36);
+}
+html.tv-mode .media-card:focus,
+html.tv-mode .media-card:focus-visible,
+html.tv-mode .channel-row:focus,
+html.tv-mode .channel-row:focus-visible,
+html.tv-mode .nav-item:focus,
+html.tv-mode .nav-item:focus-visible,
+html.tv-mode .pill:focus,
+html.tv-mode .pill:focus-visible,
+html.tv-mode .btn:focus,
+html.tv-mode .btn:focus-visible,
+html.tv-mode select:focus,
+html.tv-mode input:focus,
+html.tv-mode .brand:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  transform: scale(1.03);
+  z-index: 5;
+}
+
 /* Responsive Breakpoints (Tablet & Mobile Parity) */
 @media (max-width: 960px) {
   .live-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
