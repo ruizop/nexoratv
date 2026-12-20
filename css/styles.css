@@ -52,6 +52,19 @@ html, body {
 
 button, input, select, textarea { font: inherit; color: inherit; }
 
+/* Dark Cinema Scrollbars (eliminates harsh light browser scrollbar stripes) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+
 /* Clear TV Remote D-pad Focus Ring */
 :focus-visible {
   outline: 2.5px solid var(--accent);
@@ -383,17 +396,38 @@ code {
 }
 
 .vod-side-pane {
-  width: clamp(350px, 34vw, 460px);
+  position: relative;
+  width: clamp(360px, 35vw, 470px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding: 14px;
-  background: var(--bg-elev);
-  border-left: 1px solid var(--border);
+  gap: 12px;
+  padding: 16px 16px 20px 22px;
+  background: linear-gradient(90deg, var(--bg) 0%, rgba(12, 15, 24, 0.92) 26px, rgba(14, 18, 29, 0.96) 100%);
+  border-left: none;
+  box-shadow: -28px 0 46px -18px rgba(4, 6, 10, 0.92);
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
+  isolation: isolate;
 }
+/* Difuminado ambiental Netflix detrás de la vista previa (sin corte brusco) */
+.vod-side-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center top;
+  filter: blur(36px) saturate(1.25) brightness(0.38);
+  transform: scale(1.16);
+  opacity: 0;
+  transition: opacity 0.45s ease, background-image 0.35s ease;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, 0.72) 24%, rgba(0, 0, 0, 0.25) 75%, transparent 100%);
+  mask-image: linear-gradient(135deg, transparent 0%, rgba(0, 0, 0, 0.72) 24%, rgba(0, 0, 0, 0.25) 75%, transparent 100%);
+}
+.vod-side-pane.has-backdrop .vod-side-backdrop { opacity: 0.95; }
+
 .vod-side-head {
   display: flex;
   align-items: flex-start;
@@ -401,45 +435,53 @@ code {
   gap: 8px;
 }
 .vod-side-head h2 {
-  margin: 4px 0 0;
-  font-size: 1.02rem;
+  margin: 5px 0 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
   line-height: 1.25;
 }
 .vod-side-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
 }
 .vod-side-actions .btn {
-  min-height: 32px;
-  padding: 5px 10px;
-  font-size: 0.78rem;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  backdrop-filter: blur(10px);
 }
 .vod-side-empty {
   flex: 1;
-  min-height: 220px;
+  min-height: 240px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
   gap: 10px;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px dashed var(--border-hi);
-  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.04) 0%, rgba(8, 10, 15, 0.45) 100%);
+  padding: 24px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.05) 0%, rgba(8, 10, 15, 0.35) 100%);
 }
-.vod-side-empty h3 { margin: 0; font-size: 1rem; }
-.vod-side-empty p { margin: 0; font-size: 0.83rem; color: var(--muted); max-width: 280px; line-height: 1.45; }
+.vod-side-empty h3 { margin: 0; font-size: 1.02rem; }
+.vod-side-empty p { margin: 0; font-size: 0.83rem; color: var(--muted); max-width: 280px; line-height: 1.5; }
 .vod-side-active {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
+  animation: fadeSlideIn 0.22s ease;
+}
+@keyframes fadeSlideIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .vod-meta p {
   margin: 0;
   font-size: 0.82rem;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 .vod-sub-bar {
   display: flex;
@@ -450,11 +492,12 @@ code {
 .vod-sub-bar select {
   flex: 1;
   min-width: 0;
-  height: 32px;
+  height: 33px;
   padding: 0 9px;
   border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(21, 26, 39, 0.82);
+  backdrop-filter: blur(10px);
   color: var(--text);
   font-size: 0.78rem;
   font-weight: 600;
@@ -464,14 +507,14 @@ code {
   color: var(--text);
 }
 .vod-sub-bar .btn {
-  min-height: 32px;
-  padding: 5px 9px;
+  min-height: 33px;
+  padding: 5px 10px;
   font-size: 0.76rem;
 }
 .vod-sub-status {
   font-size: 0.74rem;
   color: var(--muted);
-  margin: -4px 0 0;
+  margin: -5px 0 0;
 }
 video::cue {
   color: #ffffff;
@@ -479,6 +522,151 @@ video::cue {
   font-size: 1rem;
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+/* FULLSCREEN FLOATING CINEMA HUD (Netflix/Apple TV style — nativo + fallback universal iOS/WebView) */
+.fs-hud {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  flex-direction: column;
+  justify-content: space-between;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.vod-player-wrap:fullscreen .fs-hud,
+.vod-player-wrap:-webkit-full-screen .fs-hud,
+.live-player-box:fullscreen .fs-hud,
+.live-player-box:-webkit-full-screen .fs-hud,
+.is-fs-active .fs-hud {
+  display: flex;
+}
+.vod-player-wrap:fullscreen.fs-hud-visible .fs-hud,
+.vod-player-wrap:-webkit-full-screen.fs-hud-visible .fs-hud,
+.live-player-box:fullscreen.fs-hud-visible .fs-hud,
+.live-player-box:-webkit-full-screen.fs-hud-visible .fs-hud,
+.is-fs-active.fs-hud-visible .fs-hud {
+  opacity: 1;
+}
+.vod-player-wrap:fullscreen,
+.vod-player-wrap:-webkit-full-screen,
+.live-player-box:fullscreen,
+.live-player-box:-webkit-full-screen,
+.vod-player-wrap.is-fs-active,
+.live-player-box.is-fs-active {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  border-radius: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  aspect-ratio: auto;
+  background: #000;
+}
+.vod-side-pane:has(.is-fs-active),
+.player-pane:has(.is-fs-active) {
+  z-index: 240;
+  isolation: auto;
+  overflow: visible;
+}
+.fs-top-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 22px 34px;
+  background: linear-gradient(180deg, rgba(6, 8, 13, 0.9) 0%, rgba(6, 8, 13, 0.45) 65%, transparent 100%);
+}
+.fs-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.fs-title-text {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fs-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fs-controls .btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  background: rgba(18, 23, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font-size: 0.82rem;
+}
+.fs-controls .btn:hover {
+  background: rgba(34, 42, 62, 0.92);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.fs-controls .btn-primary {
+  background: var(--accent);
+  border-color: transparent;
+}
+.fs-controls select {
+  height: 36px;
+  max-width: 240px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(18, 23, 36, 0.82);
+  backdrop-filter: blur(12px);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.fs-controls select option {
+  background: #0f131d;
+  color: #fff;
+}
+.fs-episodes-drawer {
+  pointer-events: auto;
+  position: absolute;
+  top: 74px;
+  right: 20px;
+  bottom: 72px;
+  width: min(340px, calc(100vw - 40px));
+  background: rgba(10, 14, 22, 0.92);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.72);
+}
+.fs-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fs-drawer-head h3 { margin: 0; font-size: 0.94rem; color: #fff; }
+.fs-episodes-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 /* LIVE TV SPLIT LAYOUT */
@@ -1022,12 +1210,21 @@ video::cue {
 .modal-head-actions { display: flex; gap: 7px; flex-shrink: 0; }
 .modal-badge { font-size: 0.7rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: var(--accent); color: var(--accent-text); }
 
-.vod-player-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 11px; overflow: hidden; }
-.vod-player-wrap video { width: 100%; height: 100%; object-fit: contain; }
+.vod-player-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 13px;
+  overflow: hidden;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+.vod-player-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .vod-loading { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 18px 24px; text-align: center; background: rgba(8, 10, 15, 0.92); font-weight: 600; font-size: 0.92rem; line-height: 1.45; }
 .episodes-wrap h3 { margin: 8px 0 6px; font-size: 0.92rem; }
-.episodes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 7px; max-height: 200px; overflow-y: auto; }
-.ep-btn { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); text-align: left; font-size: 0.82rem; cursor: pointer; }
+.episodes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 7px; max-height: 220px; overflow-y: auto; }
+.ep-btn { padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(21, 26, 39, 0.78); text-align: left; font-size: 0.82rem; cursor: pointer; transition: border-color 0.14s, background 0.14s; }
+.ep-btn:hover { background: var(--surface-hi); border-color: var(--border-hi); }
 .ep-btn.active { border-color: var(--accent); background: var(--surface-hi); }
 
 .empty-state {

@@ -32,6 +32,11 @@ import {
 } from './archive.js';
 import { fetchSpanishFastCatalog, fetchGlobalFastCatalog } from './vod-live.js';
 import {
+  fetchPeertubeSpanishCatalog,
+  searchPeertubeSpanish,
+  resolvePeertubeItem,
+} from './peertube.js';
+import {
   fetchOpenSubtitles,
   loadSubtitleAsVttBlob,
   loadLocalSubtitleFile,
@@ -496,6 +501,8 @@ function selectChannel(ch) {
   if (skipBtn) skipBtn.classList.add('hidden');
 
   titleEl.textContent = ch.name;
+  const fsLiveTitle = document.getElementById('fsLiveTitle');
+  if (fsLiveTitle) fsLiveTitle.textContent = ch.name;
   metaEl.textContent = `${ch.group || 'General'} · Conectando...`;
   dot.classList.remove('on');
   updateFavChannelBtn();
@@ -533,6 +540,8 @@ function updateFavChannelBtn() {
   const ch = state.currentChannel;
   const isFav = ch && state.favChannels.some((x) => x.url === ch.url);
   document.getElementById('favChannelBtn').textContent = isFav ? '♥ Guardado' : '♡ Favorito';
+  const fsFav = document.getElementById('fsFavChannelBtn');
+  if (fsFav) fsFav.textContent = isFav ? '♥' : '♡';
 }
 
 async function toggleFavChannel() {
@@ -1156,14 +1165,28 @@ async function loadVodSection(kind, append = false) {
       else if (kind === 'kids') curatedItems = CURATED_OPEN_KIDS;
     }
 
-    let archItems = [];
-    if (state.archiveEnabled) {
-      archItems = queryText
-        ? await searchArchive(queryText, 30, { kind, year: yearFilter })
-        : await fetchArchiveCollection(kind, state[pageKey], 24, { year: yearFilter, sort: sortMode, genre, lang });
+    // Fuentes abiertas PeerTube en Español (películas completas, documentales y animación MP4 directo)
+    let ptPromise = Promise.resolve([]);
+    if (!append) {
+      if (queryText) {
+        ptPromise = searchPeertubeSpanish(queryText, kind).catch(() => []);
+      } else if (kind === 'movies' && (genre === 'spanish' || genre === 'docs') && yearFilter === 'all') {
+        ptPromise = fetchPeertubeSpanishCatalog('movies', genre).catch(() => []);
+      } else if (kind === 'kids' && lang === 'es') {
+        ptPromise = fetchPeertubeSpanishCatalog('kids', 'spanish').catch(() => []);
+      }
     }
 
-    const base = append ? [...state[kind], ...archItems] : [...xtItems, ...curatedItems, ...archItems];
+    let archPromise = Promise.resolve([]);
+    if (state.archiveEnabled) {
+      archPromise = queryText
+        ? searchArchive(queryText, 30, { kind, year: yearFilter })
+        : fetchArchiveCollection(kind, state[pageKey], 24, { year: yearFilter, sort: sortMode, genre, lang });
+    }
+
+    const [ptItems, archItems] = await Promise.all([ptPromise, archPromise]);
+
+    const base = append ? [...state[kind], ...archItems] : [...xtItems, ...curatedItems, ...ptItems, ...archItems];
     // Evitar duplicados por id
     const seen = new Set();
     const merged = base.filter((x) => {
@@ -1257,18 +1280,25 @@ function highlightPlayingMediaCard(activeId) {
 }
 
 function renderVodSubSelect(selectedId = '') {
-  const sel = document.getElementById('vodSubSelect');
-  if (!sel) return;
   const opts = ['<option value="">💬 Subtítulos: Desactivados</option>'];
   for (const t of state.currentSubTracks) {
     opts.push(`<option value="${escapeAttr(t.id)}" ${t.id === selectedId ? 'selected' : ''}>💬 ${escapeHtml(t.label)}</option>`);
   }
-  sel.innerHTML = opts.join('');
+  const html = opts.join('');
+  const sel = document.getElementById('vodSubSelect');
+  if (sel) sel.innerHTML = html;
+  const fsSel = document.getElementById('fsSubSelect');
+  if (fsSel) fsSel.innerHTML = html;
 }
 
 async function selectVodSubtitleById(trackId) {
   const video = document.getElementById('vodVideo');
   const statusEl = document.getElementById('vodSubStatus');
+  const sel = document.getElementById('vodSubSelect');
+  const fsSel = document.getElementById('fsSubSelect');
+  if (sel && sel.value !== trackId) sel.value = trackId;
+  if (fsSel && fsSel.value !== trackId) fsSel.value = trackId;
+
   if (!trackId) {
     clearSubtitleTracks(video);
     if (statusEl) {
@@ -1299,23 +1329,27 @@ async function selectVodSubtitleById(trackId) {
   }
 }
 
-async function loadSubtitlesForCurrentVod(item, archiveSubs = [], customQueryTitle = '') {
+async function loadSubtitlesForCurrentVod(item, embeddedSubs = [], customQueryTitle = '') {
   const subWrap = document.getElementById('vodSubWrap');
   const statusEl = document.getElementById('vodSubStatus');
+  const fsSubSel = document.getElementById('fsSubSelect');
+  const fsSubSearch = document.getElementById('fsSubSearchBtn');
   if (!subWrap || !statusEl) return;
 
   const reqId = ++state.subReqSeq;
   subWrap.classList.remove('hidden');
   statusEl.classList.remove('hidden');
+  if (fsSubSel) fsSubSel.classList.remove('hidden');
+  if (fsSubSearch) fsSubSearch.classList.remove('hidden');
   statusEl.textContent = 'Buscando subtítulos en español (OpenSubtitles v3)...';
 
-  const baseTracks = (archiveSubs || []).map((s, idx) => ({
-    id: `arch_${idx}`,
+  const baseTracks = (embeddedSubs || []).map((s, idx) => ({
+    id: `emb_${idx}`,
     lang: s.lang || 'es',
-    isSpanish: (s.lang || '').toLowerCase() === 'es',
-    label: `${s.label || 'Subtítulo'} (Archive)`,
+    isSpanish: /^(es|spa)/i.test(s.lang || ''),
+    label: `${s.label || 'Subtítulo'} (Integrado)`,
     url: s.url,
-    source: 'Archive',
+    source: 'Integrado',
   }));
   state.currentSubTracks = baseTracks;
   renderVodSubSelect('');
@@ -1357,12 +1391,18 @@ async function openVodModal(item, episodeName = null) {
   state.currentSubTracks = [];
 
   const pane = document.getElementById('vodSidePane');
+  const backdrop = document.getElementById('vodSideBackdrop');
   const emptyBox = document.getElementById('vodSideEmpty');
   const activeBox = document.getElementById('vodSideActive');
   const video = document.getElementById('vodVideo');
   const loading = document.getElementById('vodLoading');
   const epsWrap = document.getElementById('vodEpisodesWrap');
   const epsList = document.getElementById('vodEpisodesList');
+  const fsEpsBtn = document.getElementById('fsEpisodesBtn');
+  const fsEpsDrawer = document.getElementById('fsEpisodesDrawer');
+  const fsEpsList = document.getElementById('fsEpisodesList');
+  const fsSubSel = document.getElementById('fsSubSelect');
+  const fsSubSearch = document.getElementById('fsSubSearchBtn');
   const subWrap = document.getElementById('vodSubWrap');
   const subStatus = document.getElementById('vodSubStatus');
 
@@ -1374,18 +1414,37 @@ async function openVodModal(item, episodeName = null) {
   destroyLivePlayer(video);
   clearSubtitleTracks(video);
 
-  // Mostrar el panel lateral integrado (sin ventana emergente)
+  // Mostrar el panel lateral integrado con difuminado ambiental de carátula (estilo Netflix)
   pane.classList.remove('hidden', 'is-idle');
   emptyBox.classList.add('hidden');
   activeBox.classList.remove('hidden');
   highlightPlayingMediaCard(item.id);
 
-  document.getElementById('vodBadge').textContent = item.originName || (item.kind === 'series' ? 'Serie · VOD' : item.kind === 'kids' ? 'Animación · VOD' : 'Película · VOD');
+  const bgPoster = item.isLiveStream ? (item.poster || '') : (getEnhancedPosterUrl(item) || item.poster || '');
+  if (backdrop && bgPoster) {
+    backdrop.style.backgroundImage = `url("${bgPoster.replace(/"/g, '%22')}")`;
+    pane.classList.add('has-backdrop');
+  } else if (backdrop) {
+    backdrop.style.backgroundImage = '';
+    pane.classList.remove('has-backdrop');
+  }
+
+  const badgeText = item.originName || (item.kind === 'series' ? 'Serie · VOD' : item.kind === 'kids' ? 'Animación · VOD' : 'Película · VOD');
+  document.getElementById('vodBadge').textContent = badgeText;
   document.getElementById('vodTitle').textContent = item.title;
   document.getElementById('vodDesc').textContent = item.overview || '';
+  const fsBadge = document.getElementById('fsBadge');
+  const fsTitle = document.getElementById('fsTitle');
+  if (fsBadge) fsBadge.textContent = badgeText;
+  if (fsTitle) fsTitle.textContent = item.title;
+
   loading.classList.remove('hidden');
   loading.textContent = item.isLiveStream ? 'Conectando canal 24/7 en vivo...' : 'Cargando video a la carta...';
   epsWrap.classList.add('hidden');
+  if (fsEpsBtn) fsEpsBtn.classList.add('hidden');
+  if (fsEpsDrawer) fsEpsDrawer.classList.add('hidden');
+  if (fsSubSel) fsSubSel.classList.add('hidden');
+  if (fsSubSearch) fsSubSearch.classList.add('hidden');
   if (subWrap) subWrap.classList.add('hidden');
   if (subStatus) subStatus.classList.add('hidden');
   updateVodFavBtn();
@@ -1414,6 +1473,8 @@ async function openVodModal(item, episodeName = null) {
     let resolved;
     if (item.directUrl) {
       resolved = { url: item.directUrl, subtitles: [], episodes: [], activeEpisode: 'main' };
+    } else if (item.peertubeUuid) {
+      resolved = await resolvePeertubeItem(item);
     } else if (item.xtreamSeriesId) {
       resolved = await fetchXtreamSeriesEpisodes(item, episodeName);
     } else {
@@ -1423,7 +1484,11 @@ async function openVodModal(item, episodeName = null) {
 
     const pKey = `${item.id}|${resolved.activeEpisode || 'main'}`;
     const resumeAt = Number(state.progressMap[pKey] || 0);
-    playVodVideo(video, { url: resolved.url, subtitles: [], resumeAt });
+    if (resolved.isHls) {
+      playLiveStream(video, resolved.url, { forceProxy: state.forceProxy });
+    } else {
+      playVodVideo(video, { url: resolved.url, subtitles: [], resumeAt });
+    }
 
     // Buscar y activar subtítulos en español automáticamente vía OpenSubtitles v3 + Cinemeta
     loadSubtitlesForCurrentVod(item, resolved.subtitles || []);
@@ -1436,13 +1501,24 @@ async function openVodModal(item, episodeName = null) {
     };
 
     if (resolved.episodes && resolved.episodes.length) {
-      epsWrap.classList.remove('hidden');
-      epsList.innerHTML = resolved.episodes
+      const epButtonsHtml = resolved.episodes
         .map((ep) => `<button type="button" class="ep-btn ${ep.name === resolved.activeEpisode ? 'active' : ''}" data-ep="${escapeAttr(ep.name)}">${ep.index}. ${escapeHtml(ep.title)}</button>`)
         .join('');
+      epsWrap.classList.remove('hidden');
+      epsList.innerHTML = epButtonsHtml;
       epsList.querySelectorAll('[data-ep]').forEach((btn) => {
         btn.addEventListener('click', () => openVodModal(item, btn.dataset.ep));
       });
+      if (fsEpsBtn && fsEpsList) {
+        fsEpsBtn.classList.remove('hidden');
+        fsEpsList.innerHTML = epButtonsHtml;
+        fsEpsList.querySelectorAll('[data-ep]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (fsEpsDrawer) fsEpsDrawer.classList.add('hidden');
+            openVodModal(item, btn.dataset.ep);
+          });
+        });
+      }
     }
   } catch (err) {
     loading.textContent = err.message || 'No se pudo cargar este video.';
@@ -1452,8 +1528,10 @@ async function openVodModal(item, episodeName = null) {
 function closeVodModal() {
   const video = document.getElementById('vodVideo');
   const pane = document.getElementById('vodSidePane');
+  const backdrop = document.getElementById('vodSideBackdrop');
   const emptyBox = document.getElementById('vodSideEmpty');
   const activeBox = document.getElementById('vodSideActive');
+  const fsEpsDrawer = document.getElementById('fsEpisodesDrawer');
   state.subReqSeq += 1;
   state.currentSubTracks = [];
   video.ontimeupdate = null;
@@ -1461,9 +1539,12 @@ function closeVodModal() {
   clearSubtitleTracks(video);
   state.currentVod = null;
   highlightPlayingMediaCard(null);
+  if (fsEpsDrawer) fsEpsDrawer.classList.add('hidden');
   if (activeBox) activeBox.classList.add('hidden');
   if (emptyBox) emptyBox.classList.remove('hidden');
+  if (backdrop) backdrop.style.backgroundImage = '';
   if (pane) {
+    pane.classList.remove('has-backdrop');
     pane.classList.add('is-idle');
     if (!['live247', 'movies', 'series', 'kids'].includes(state.view)) {
       pane.classList.add('hidden');
@@ -1474,7 +1555,10 @@ function closeVodModal() {
 function updateVodFavBtn() {
   const item = state.currentVod;
   const isFav = item && state.favMedia.some((x) => x.id === item.id);
-  document.getElementById('vodFavBtn').textContent = isFav ? '♥ En Mi Lista' : '♡ Mi Lista';
+  const label = isFav ? '♥ En Mi Lista' : '♡ Mi Lista';
+  document.getElementById('vodFavBtn').textContent = label;
+  const fsFav = document.getElementById('fsFavBtn');
+  if (fsFav) fsFav.textContent = label;
 }
 
 async function toggleFavVod() {
@@ -1847,7 +1931,10 @@ async function init() {
   document.getElementById('muteLiveBtn').addEventListener('click', () => {
     const v = document.getElementById('liveVideo');
     v.muted = !v.muted;
-    document.getElementById('muteLiveBtn').textContent = v.muted ? '🔇' : '🔊';
+    const icon = v.muted ? '🔇' : '🔊';
+    document.getElementById('muteLiveBtn').textContent = icon;
+    const fsMute = document.getElementById('fsMuteLiveBtn');
+    if (fsMute) fsMute.textContent = icon;
   });
   document.getElementById('pipLiveBtn').addEventListener('click', async () => {
     const v = document.getElementById('liveVideo');
@@ -1867,8 +1954,7 @@ async function init() {
   });
   document.getElementById('fullscreenLiveBtn').addEventListener('click', () => {
     const box = document.getElementById('livePlayerBox');
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else box.requestFullscreen && box.requestFullscreen().catch(() => {});
+    if (typeof box.__toggleFs === 'function') box.__toggleFs();
   });
 
   // Radio controls
@@ -2153,25 +2239,58 @@ async function init() {
     e.target.value = '';
   });
 
+  // Fullscreen universal: nativo cuando está disponible + Cinema Fullscreen automático (iPhone/WebView/TV)
+  const exitAnyFullscreen = (wrapEl = null) => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    const targets = wrapEl ? [wrapEl] : [document.getElementById('vodPlayerWrap'), document.getElementById('livePlayerBox')];
+    targets.forEach((el) => {
+      if (!el) return;
+      el.classList.remove('is-fs-active', 'fs-hud-visible');
+      const drawer = el.querySelector('.fs-episodes-drawer');
+      if (drawer) drawer.classList.add('hidden');
+    });
+  };
+
+  const toggleCinemaFullscreen = async (wrapEl) => {
+    if (!wrapEl) return;
+    if (document.fullscreenElement === wrapEl || wrapEl.classList.contains('is-fs-active')) {
+      exitAnyFullscreen(wrapEl);
+      return;
+    }
+    wrapEl.classList.add('is-fs-active', 'fs-hud-visible');
+    if (typeof wrapEl.__showFsHud === 'function') wrapEl.__showFsHud();
+    if (wrapEl.requestFullscreen) {
+      try {
+        await wrapEl.requestFullscreen();
+      } catch (_) {
+        // Mantener modo Cinema Fullscreen en viewport si el navegador/WebView bloquea fullscreen nativo
+      }
+    }
+  };
+
   // Side Preview VOD player controls & Subtitles (OpenSubtitles v3 + local .SRT/.VTT)
-  document.getElementById('closeVodBtn').addEventListener('click', closeVodModal);
+  document.getElementById('closeVodBtn').addEventListener('click', () => {
+    exitAnyFullscreen(document.getElementById('vodPlayerWrap'));
+    closeVodModal();
+  });
   document.getElementById('vodFavBtn').addEventListener('click', toggleFavVod);
   document.getElementById('vodFullscreenBtn').addEventListener('click', () => {
-    const box = document.getElementById('vodPlayerWrap');
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else if (box && box.requestFullscreen) box.requestFullscreen().catch(() => {});
+    toggleCinemaFullscreen(document.getElementById('vodPlayerWrap'));
   });
-  document.getElementById('vodSubSelect').addEventListener('change', (e) => {
-    selectVodSubtitleById(e.target.value);
-  });
-  document.getElementById('vodSubSearchBtn').addEventListener('click', () => {
+
+  const promptSubtitleSearch = () => {
     if (!state.currentVod) return;
     const suggested = state.currentVod.title || '';
     const custom = window.prompt('Escribe el título de la película o serie para buscar subtítulos en OpenSubtitles:', suggested);
     if (custom && custom.trim()) {
       loadSubtitlesForCurrentVod(state.currentVod, [], custom.trim());
     }
+  };
+
+  document.getElementById('vodSubSelect').addEventListener('change', (e) => {
+    selectVodSubtitleById(e.target.value);
   });
+  document.getElementById('vodSubSearchBtn').addEventListener('click', promptSubtitleSearch);
   document.getElementById('vodSubFileInput').addEventListener('change', async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -2186,6 +2305,75 @@ async function init() {
     }
     e.target.value = '';
   });
+
+  // Fullscreen Cinema HUD (VOD/24-7 + TV en Vivo) con auto-ocultado suave tipo Netflix
+  const bindFullscreenHud = (wrapEl) => {
+    if (!wrapEl) return;
+    let hideTimer = null;
+    let nativeEnteredAt = 0;
+    const showHud = () => {
+      wrapEl.classList.add('fs-hud-visible');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        const drawer = wrapEl.querySelector('.fs-episodes-drawer');
+        const drawerOpen = drawer && !drawer.classList.contains('hidden');
+        const focusedInside = wrapEl.querySelector('.fs-hud:hover, .fs-controls select:focus');
+        if (!drawerOpen && !focusedInside) wrapEl.classList.remove('fs-hud-visible');
+      }, 3200);
+    };
+    wrapEl.__showFsHud = showHud;
+    wrapEl.__toggleFs = () => toggleCinemaFullscreen(wrapEl);
+    ['mousemove', 'touchstart', 'pointerdown', 'keydown'].forEach((ev) => {
+      wrapEl.addEventListener(ev, () => {
+        if (document.fullscreenElement === wrapEl || wrapEl.classList.contains('is-fs-active')) showHud();
+      }, { passive: true });
+    });
+    document.addEventListener('fullscreenchange', () => {
+      const active = document.fullscreenElement === wrapEl;
+      if (active) {
+        nativeEnteredAt = Date.now();
+        wrapEl.classList.add('is-fs-active');
+        showHud();
+      } else if (nativeEnteredAt > 0) {
+        const elapsed = Date.now() - nativeEnteredAt;
+        nativeEnteredAt = 0;
+        // Solo cerrar Cinema Fullscreen si el usuario realmente estuvo en fullscreen nativo (>450ms)
+        if (elapsed > 450) {
+          clearTimeout(hideTimer);
+          wrapEl.classList.remove('is-fs-active', 'fs-hud-visible');
+          const drawer = wrapEl.querySelector('.fs-episodes-drawer');
+          if (drawer) drawer.classList.add('hidden');
+        }
+      }
+    });
+  };
+  bindFullscreenHud(document.getElementById('vodPlayerWrap'));
+  bindFullscreenHud(document.getElementById('livePlayerBox'));
+
+  // Controles del HUD en Pantalla Completa (VOD / 24-7)
+  document.getElementById('fsSubSelect').addEventListener('change', (e) => selectVodSubtitleById(e.target.value));
+  document.getElementById('fsSubSearchBtn').addEventListener('click', promptSubtitleSearch);
+  document.getElementById('fsFavBtn').addEventListener('click', toggleFavVod);
+  document.getElementById('fsExitBtn').addEventListener('click', () => exitAnyFullscreen(document.getElementById('vodPlayerWrap')));
+  document.getElementById('fsEpisodesBtn').addEventListener('click', () => {
+    document.getElementById('fsEpisodesDrawer').classList.toggle('hidden');
+  });
+  document.getElementById('fsCloseEpisodesBtn').addEventListener('click', () => {
+    document.getElementById('fsEpisodesDrawer').classList.add('hidden');
+  });
+
+  // Controles del HUD en Pantalla Completa (TV en Vivo)
+  document.getElementById('fsPrevChannelBtn').addEventListener('click', () => zapChannel(-1));
+  document.getElementById('fsNextChannelBtn').addEventListener('click', () => zapChannel(1));
+  document.getElementById('fsMuteLiveBtn').addEventListener('click', () => {
+    const v = document.getElementById('liveVideo');
+    v.muted = !v.muted;
+    const icon = v.muted ? '🔇' : '🔊';
+    document.getElementById('muteLiveBtn').textContent = icon;
+    document.getElementById('fsMuteLiveBtn').textContent = icon;
+  });
+  document.getElementById('fsFavChannelBtn').addEventListener('click', toggleFavChannel);
+  document.getElementById('fsExitLiveBtn').addEventListener('click', () => exitAnyFullscreen(document.getElementById('livePlayerBox')));
 
   // Global topbar search
   const searchInput = document.getElementById('globalSearch');
@@ -2238,6 +2426,11 @@ async function init() {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     if (e.key === 'Escape') {
+      const anyFs = document.querySelector('.is-fs-active');
+      if (anyFs || document.fullscreenElement) {
+        exitAnyFullscreen();
+        return;
+      }
       closeVodModal();
       closeConfirmModal();
       closeMobileDrawer();
@@ -2249,14 +2442,10 @@ async function init() {
       if (e.key === 'ArrowDown' || e.key === 'ChannelUp') { e.preventDefault(); zapChannel(1); }
       if (e.key === 'ArrowUp' || e.key === 'ChannelDown') { e.preventDefault(); zapChannel(-1); }
       if (e.key === 'f' || e.key === 'F') {
-        const box = document.getElementById('livePlayerBox');
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-        else box.requestFullscreen && box.requestFullscreen().catch(() => {});
+        toggleCinemaFullscreen(document.getElementById('livePlayerBox'));
       }
     } else if (state.currentVod && (e.key === 'f' || e.key === 'F')) {
-      const box = document.getElementById('vodPlayerWrap');
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else if (box && box.requestFullscreen) box.requestFullscreen().catch(() => {});
+      toggleCinemaFullscreen(document.getElementById('vodPlayerWrap'));
     }
   });
 }

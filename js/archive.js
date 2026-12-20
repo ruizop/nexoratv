@@ -10,7 +10,7 @@ const FORMAT_RANK = ['h.264 hd', 'h.264', 'mpeg4', '512kb mpeg4'];
 
 const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const MOVIES_FILTER = 'mediatype:(movies) AND ' + PLAYABLE;
-const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx OR sexuellement OR femdom OR joi OR hentai OR ecchi) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx OR sexuellement OR femdom OR joi OR hentai OR ecchi OR descargar OR "ver online" OR trailer OR teaser)';
+const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx OR sexuellement OR femdom OR joi OR hentai OR ecchi) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx OR sexuellement OR femdom OR joi OR hentai OR ecchi OR descargar OR "ver online" OR trailer OR teaser OR encartes OR multimedia OR podcast OR conferencia OR webinar OR noticiero OR audiolibro OR "libro completo")';
 
 const BASE_COLLECTIONS = {
   movies: 'collection:(feature_films)',
@@ -22,7 +22,12 @@ export const VOD_GENRES = {
   spanish: {
     label: '🇪🇸 En Español',
     query: '',
-    customBase: '((collection:(feature_films) AND (language:(spa OR Spanish) OR title:(español OR espanol OR castellano OR latino OR subtitul))) OR (language:(spa OR Spanish) AND subject:(cine OR pelicula OR peliculas OR film OR cinema OR documental)))',
+    customBase: '((collection:(feature_films) AND (language:(spa OR Spanish) OR title:(español OR espanol OR castellano OR latino OR subtitul))) OR (language:(spa OR Spanish) AND subject:("cine mexicano" OR "cine español" OR "cine argentino" OR "cine chileno" OR "pelicula" OR "peliculas" OR "feature_films")))',
+  },
+  docs: {
+    label: '🌍 Documentales ES',
+    query: '',
+    customBase: '(language:(spa OR Spanish) AND subject:(documental OR documentales OR historia OR naturaleza OR ciencia OR universo))',
   },
   featured: { label: '⭐ Destacadas', query: '' },
   action: { label: '🔥 Acción / Sci-Fi', query: 'AND subject:(action OR sci-fi OR "science fiction" OR adventure OR western)' },
@@ -86,6 +91,26 @@ export const CURATED_OPEN_KIDS = [
     originName: 'Animación HD · A la carta',
   },
   {
+    id: 'spring_blenderopenmovie',
+    imdbId: 'tt9461334',
+    title: 'Spring (Animación HD)',
+    year: '2019',
+    kind: 'kids',
+    poster: 'https://archive.org/services/img/spring_blenderopenmovie',
+    overview: 'Una joven pastora y su perro se enfrentan a antiguos espíritus del bosque para permitir el regreso de la primavera.',
+    originName: 'Animación HD · A la carta',
+  },
+  {
+    id: 'CaminandesLlamigos',
+    imdbId: 'tt5474518',
+    title: 'Caminandes 3: Llamigos',
+    year: '2016',
+    kind: 'kids',
+    poster: 'https://archive.org/services/img/CaminandesLlamigos',
+    overview: 'En la Patagonia sudamericana, la llama Koro se enfrenta a un pingüino hambriento por unas bayas en pleno invierno.',
+    originName: 'Animación HD · Patagonia',
+  },
+  {
     id: 'elephants_dream_voscastellano',
     imdbId: 'tt0807840',
     title: 'Elephants Dream (Sub Español)',
@@ -106,13 +131,12 @@ export const CURATED_OPEN_KIDS = [
     originName: 'Animación HD · Sub Español',
   },
   {
-    id: 'CosmosLaundromatFirstCycle',
-    imdbId: 'tt4314006',
-    title: 'Cosmos Laundromat (Animación HD)',
+    id: 'GlassHalf1080p',
+    title: 'Glass Half (1080p)',
     year: '2015',
     kind: 'kids',
-    poster: 'https://archive.org/services/img/CosmosLaundromatFirstCycle',
-    overview: 'Aventura surrealista de animación 3D de Blender Studio.',
+    poster: 'https://archive.org/services/img/GlassHalf1080p',
+    overview: 'Dos críticos de arte discuten de forma hilarante frente a las obras de una galería.',
     originName: 'Animación HD · A la carta',
   },
 ];
@@ -139,6 +163,10 @@ const KNOWN_IMDB = {
   plan_9_from_outer_space: 'tt0052077',
   detour: 'tt0037638',
   d_o_a_1949: 'tt0042369',
+  HorrorExpresswithSpanishSubtitles: 'tt0068713',
+  TheTorch: 'tt0043059',
+  Star_Wreck_In_the_Pirkinning_VOScastellano: 'tt0472566',
+  viridiana_202108: 'tt0055601',
 };
 
 function first(v) {
@@ -178,12 +206,12 @@ export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 2
     const gDef = VOD_GENRES[genre];
     if (gDef && gDef.customBase) {
       col = gDef.customBase;
-      tag = 'Español · VOD';
+      tag = genre === 'docs' ? 'Documental · ES' : 'Español · VOD';
     } else if (gDef && gDef.query) {
       genreClause = gDef.query;
     }
   } else if (kind === 'series' && lang === 'es') {
-    col = '((collection:(classic_tv) AND (language:(spa OR Spanish) OR title:(español OR espanol OR latino OR capitulo OR episodio))) OR (language:(spa OR Spanish) AND subject:(series OR telenovela OR comedia OR television OR "televisión")))';
+    col = '((collection:(classic_tv) AND (language:(spa OR Spanish) OR title:(español OR espanol OR latino OR capitulo OR episodio))) OR (language:(spa OR Spanish) AND subject:(series OR telenovela OR telenovelas OR "series en español" OR "televisión argentina" OR "television mexicana")))';
     tag = 'Español · Serie';
   } else if (kind === 'kids' && lang === 'es') {
     col = '((collection:(animationandcartoons) AND (language:(spa OR Spanish) OR title:(español OR espanol OR latino OR caricaturas OR dibujos))) OR (language:(spa OR Spanish) AND (subject:(caricaturas OR "dibujos animados" OR animacion OR anime) OR title:("audio latino" OR "español latino"))))';

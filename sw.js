@@ -1,5 +1,5 @@
 // Service Worker liviano para PWA instalable de nexoratv
-const CACHE_NAME = 'nexoratv-shell-v6';
+const CACHE_NAME = 'nexoratv-shell-v9';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -30,9 +30,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (/\.(m3u8|ts|mp4|webm)(\?|$)/i.test(url.pathname)) return;
 
-  // Network-first para mantener actualizaciones frescas, con fallback offline al shell
+  // Network-first con revalidación para mantener actualizaciones siempre frescas
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

@@ -7,7 +7,7 @@
   <title>nexoratv — TV en Vivo, Películas y Series</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=9" />
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
 </head>
 <body>
@@ -151,6 +151,23 @@
             <div class="live-player-box" id="livePlayerBox">
               <video id="liveVideo" playsinline controls></video>
 
+              <!-- Fullscreen HUD para TV en Vivo -->
+              <div id="liveFsHud" class="fs-hud" aria-label="Controles en pantalla completa">
+                <div class="fs-top-bar">
+                  <div class="fs-title-group">
+                    <span class="modal-badge">EN VIVO</span>
+                    <span id="fsLiveTitle" class="fs-title-text">TV en Vivo</span>
+                  </div>
+                  <div class="fs-controls">
+                    <button id="fsPrevChannelBtn" class="btn" type="button" title="Canal anterior">◀ Anterior</button>
+                    <button id="fsNextChannelBtn" class="btn" type="button" title="Siguiente canal">Siguiente ▶</button>
+                    <button id="fsMuteLiveBtn" class="btn" type="button" title="Silenciar">🔊</button>
+                    <button id="fsFavChannelBtn" class="btn" type="button" title="Favorito">♡</button>
+                    <button id="fsExitLiveBtn" class="btn btn-primary" type="button">✕ Salir</button>
+                  </div>
+                </div>
+              </div>
+
               <div id="liveOverlay" class="player-overlay">
                 <div class="overlay-badge">EN VIVO</div>
                 <h2 id="liveOverlayTitle">Selecciona un canal para empezar</h2>
@@ -225,6 +242,7 @@
 
           <div class="vod-filters-row">
             <button type="button" class="pill active" data-movie-genre="spanish">🇪🇸 En Español</button>
+            <button type="button" class="pill" data-movie-genre="docs">🌍 Documentales ES</button>
             <button type="button" class="pill" data-movie-genre="featured">⭐ Destacadas</button>
             <button type="button" class="pill" data-movie-genre="action">🔥 Acción / Sci-Fi</button>
             <button type="button" class="pill" data-movie-genre="horror">👻 Terror</button>
@@ -463,12 +481,14 @@
         </div>
       </main>
 
-      <!-- PANEL LATERAL DE VISTA PREVIA (Reproductor al costado para 24/7, Películas, Series, Animación y Mi Lista) -->
+      <!-- PANEL LATERAL DE VISTA PREVIA (Reproductor al costado estilo Netflix con difuminado ambiental y HUD en pantalla completa) -->
       <aside id="vodSidePane" class="vod-side-pane is-idle hidden" aria-label="Vista previa y reproductor">
+        <div id="vodSideBackdrop" class="vod-side-backdrop" aria-hidden="true"></div>
+
         <div id="vodSideEmpty" class="vod-side-empty">
           <span class="overlay-badge">Vista previa</span>
           <h3>Elige un título a la izquierda</h3>
-          <p>Se reproducirá aquí mismo al costado (igual que TV en Vivo), sin ventanas emergentes. Pulsa ⛶ cuando quieras pantalla completa.</p>
+          <p>Se reproducirá aquí mismo al costado (igual que TV en Vivo), sin ventanas emergentes. Pulsa ⛶ para pantalla completa con subtítulos y capítulos.</p>
         </div>
 
         <div id="vodSideActive" class="vod-side-active hidden">
@@ -483,11 +503,38 @@
           <div id="vodPlayerWrap" class="vod-player-wrap">
             <video id="vodVideo" controls playsinline></video>
             <div id="vodLoading" class="vod-loading">Cargando video...</div>
+
+            <!-- Fullscreen Floating Cinema HUD (subtítulos, capítulos, favoritos y salir sin abandonar pantalla completa) -->
+            <div id="vodFsHud" class="fs-hud" aria-label="Controles en pantalla completa">
+              <div class="fs-top-bar">
+                <div class="fs-title-group">
+                  <span id="fsBadge" class="modal-badge">A la carta</span>
+                  <span id="fsTitle" class="fs-title-text">Reproduciendo...</span>
+                </div>
+                <div class="fs-controls">
+                  <select id="fsSubSelect" class="hidden" aria-label="Subtítulos en pantalla completa">
+                    <option value="">💬 Subtítulos: Off</option>
+                  </select>
+                  <button id="fsSubSearchBtn" class="btn hidden" type="button" title="Buscar subtítulos por otro título">🔍</button>
+                  <button id="fsEpisodesBtn" class="btn hidden" type="button">📼 Capítulos</button>
+                  <button id="fsFavBtn" class="btn" type="button">♡ Mi Lista</button>
+                  <button id="fsExitBtn" class="btn btn-primary" type="button">✕ Salir</button>
+                </div>
+              </div>
+
+              <div id="fsEpisodesDrawer" class="fs-episodes-drawer hidden">
+                <div class="fs-drawer-head">
+                  <h3>Capítulos disponibles</h3>
+                  <button id="fsCloseEpisodesBtn" class="btn btn-soft" type="button">✕</button>
+                </div>
+                <div id="fsEpisodesList" class="fs-episodes-list"></div>
+              </div>
+            </div>
           </div>
 
           <div class="vod-side-actions">
             <button id="vodFavBtn" class="btn btn-soft" type="button">♡ Mi Lista</button>
-            <button id="vodFullscreenBtn" class="btn btn-primary" type="button" title="Ver en pantalla completa">⛶ Pantalla completa</button>
+            <button id="vodFullscreenBtn" class="btn btn-primary" type="button" title="Ver en pantalla completa (F)">⛶ Pantalla completa</button>
           </div>
 
           <div id="vodSubWrap" class="vod-sub-bar hidden">
@@ -576,6 +623,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>
