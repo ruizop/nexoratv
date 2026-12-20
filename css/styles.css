@@ -627,11 +627,11 @@ code {
 /* Compact Smaller Poster Cards (Modern Netflix/Cinema Density!) */
 .media-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-  gap: 11px;
+  grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
+  gap: 12px;
 }
 .media-grid.is-live-grid {
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
 }
 .media-card {
   background: var(--bg-elev);
@@ -653,12 +653,26 @@ code {
   overflow: hidden;
 }
 .poster-box.is-live-card {
-  aspect-ratio: 16 / 10;
-  background: radial-gradient(circle at 50% 42%, #1e263b 0%, #0f1422 68%, #090c14 100%);
+  aspect-ratio: 16 / 9;
+  background: linear-gradient(145deg, #252f46 0%, #161c2d 55%, #0f1422 100%);
 }
+.poster-ambient {
+  position: absolute;
+  inset: -12px;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(16px) brightness(0.42) saturate(1.15);
+  transform: scale(1.12);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+.poster-box.is-framed .poster-ambient { opacity: 1; }
 .poster-fallback {
   position: absolute;
   inset: 0;
+  z-index: 1;
   padding: 10px 8px;
   display: flex;
   flex-direction: column;
@@ -678,26 +692,47 @@ code {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.poster-box img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
-.poster-box.is-live-card img { object-fit: contain; padding: 14px 16px; background: #101524; }
+.poster-box img {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+/* Cuando la carátula VOD es horizontal/cuadrada, nunca se estira ni corta: se encuadra limpia sobre fondo difuminado */
+.poster-box.is-framed img {
+  object-fit: contain;
+  object-position: center;
+  padding: 8px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+.poster-box.is-live-card img {
+  object-fit: contain;
+  object-position: center;
+  padding: 14px 18px;
+  background: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
 .poster-year {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
   top: 6px;
   left: 6px;
   font-size: 0.68rem;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 5px;
-  background: rgba(8, 10, 15, 0.82);
+  background: rgba(8, 10, 15, 0.84);
 }
 .poster-year.is-alive {
-  background: rgba(16, 185, 129, 0.9);
+  background: rgba(16, 185, 129, 0.92);
   color: #04130d;
 }
 .poster-play {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   inset: 0;
   background: rgba(8, 10, 15, 0.42);
   display: grid;

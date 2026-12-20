@@ -34,6 +34,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="13" rx="2.5"/><path d="M8 21h8M12 18v3"/><circle cx="7" cy="9" r="1.2" fill="currentColor" stroke="none"/></svg>
           <span>TV en Vivo</span>
         </button>
+        <button class="nav-item" data-view="live247" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+          <span>Canales 24/7</span>
+        </button>
         <button class="nav-item" data-view="movies" role="tab" aria-selected="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M17 9h4M3 15h4M17 15h4"/></svg>
           <span>Películas</span>
@@ -179,30 +183,60 @@
         </div>
       </main>
 
-      <!-- VIEW: MOVIES (Cine 24/7 Español + Global + Películas a la carta VOD) -->
+      <!-- VIEW: CANALES 24/7 (Cine, Series y Anime en emisión continua en vivo) -->
+      <main id="view-live247" class="view">
+        <div class="vod-top-bar">
+          <div class="vod-title-row">
+            <div>
+              <h1 class="section-title">Canales 24/7</h1>
+              <p class="section-sub">Emisión continua en vivo de cine, series y anime (como canales temáticos)</p>
+            </div>
+            <form id="live247SearchForm" class="inline-search-form">
+              <input id="live247SearchInput" type="search" placeholder="Buscar canal 24/7 (ej. Cinemax, Bom Cine, 13 Humor)..." autocomplete="off" />
+              <button type="submit" class="btn btn-primary">Buscar</button>
+            </form>
+          </div>
+          <div class="vod-filters-row" id="live247CatPills">
+            <button type="button" class="pill active" data-live247-cat="movies_es">🎬 Cine 24/7 ES</button>
+            <button type="button" class="pill" data-live247-cat="series_es">📺 Series 24/7 ES</button>
+            <button type="button" class="pill" data-live247-cat="kids_es">✨ Anime / Kids 24/7</button>
+            <button type="button" class="pill" data-live247-cat="movies_global">🌎 Cine Global</button>
+            <button type="button" class="pill" data-live247-cat="series_global">🌎 Series Global</button>
+            <button type="button" class="pill" data-live247-cat="kids_global">🌎 Anime Global</button>
+          </div>
+        </div>
+        <div id="live247Grid" class="media-grid is-live-grid"></div>
+      </main>
+
+      <!-- VIEW: MOVIES (100% A la carta VOD: empieza, pausa y adelanta cuando quieras) -->
       <main id="view-movies" class="view">
         <div class="vod-top-bar">
           <div class="vod-title-row">
-            <h1 class="section-title">Películas</h1>
+            <div>
+              <h1 class="section-title">Películas</h1>
+              <p class="section-sub">A la carta (VOD) · Empieza desde el inicio, pausa y adelanta cuando quieras</p>
+            </div>
             <form id="moviesSearchForm" class="inline-search-form">
-              <input id="moviesSearchInput" type="search" placeholder="Buscar película o canal de cine..." autocomplete="off" />
+              <input id="moviesSearchInput" type="search" placeholder="Buscar película a la carta..." autocomplete="off" />
               <button type="submit" class="btn btn-primary">Buscar</button>
             </form>
           </div>
 
           <div class="vod-filters-row">
-            <button type="button" class="pill active" data-vodmode-movies="fast_es">📺 Cine 24/7 ES</button>
-            <button type="button" class="pill" data-vodmode-movies="fast_global">🌎 Cine Global</button>
-            <button type="button" class="pill" data-vodmode-movies="vod">🎬 A la carta (VOD)</button>
-            <button id="moviesYearBtn" class="menu-trigger compact hidden" type="button" aria-expanded="false">
+            <button type="button" class="pill active" data-movie-genre="featured">⭐ Destacadas</button>
+            <button type="button" class="pill" data-movie-genre="spanish">🇪🇸 En Español</button>
+            <button type="button" class="pill" data-movie-genre="action">🔥 Acción / Sci-Fi</button>
+            <button type="button" class="pill" data-movie-genre="horror">👻 Terror</button>
+            <button type="button" class="pill" data-movie-genre="comedy">😂 Comedia</button>
+            <button id="moviesYearBtn" class="menu-trigger compact" type="button" aria-expanded="false">
               <span id="moviesYearLabel">Año: Todos</span> ▾
             </button>
             <button id="moviesSortBtn" class="menu-trigger compact" type="button" aria-expanded="false">
-              <span id="moviesSortLabel">Más recientes</span> ▾
+              <span id="moviesSortLabel">Más populares</span> ▾
             </button>
-            <button id="moviesArchiveToggle" class="pill active hidden" type="button" title="Activar o desactivar películas antiguas de Internet Archive">Clásicos Archive: ON</button>
-            <button id="moviesPosterToggle" class="pill active hidden" type="button">Poster Pro: ON</button>
-            <button id="moviesLoadMore" class="btn btn-soft hidden" type="button">Cargar más</button>
+            <button id="moviesArchiveToggle" class="pill active" type="button" title="Activar o desactivar películas de Internet Archive">Archive: ON</button>
+            <button id="moviesPosterToggle" class="pill active" type="button">Poster Pro: ON</button>
+            <button id="moviesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
           </div>
 
           <div id="moviesYearPanel" class="collapsible-panel vod-panel hidden">
@@ -216,29 +250,29 @@
         <div id="moviesGrid" class="media-grid"></div>
       </main>
 
-      <!-- VIEW: SERIES (Series 24/7 Español + Global + Series VOD) -->
+      <!-- VIEW: SERIES (100% A la carta VOD con capítulos: pausa y retoma donde quedaste) -->
       <main id="view-series" class="view">
         <div class="vod-top-bar">
           <div class="vod-title-row">
-            <h1 class="section-title">Series</h1>
+            <div>
+              <h1 class="section-title">Series</h1>
+              <p class="section-sub">A la carta (VOD) · Elige capítulo, pausa y retoma donde quedaste</p>
+            </div>
             <form id="seriesSearchForm" class="inline-search-form">
-              <input id="seriesSearchInput" type="search" placeholder="Buscar serie o canal..." autocomplete="off" />
+              <input id="seriesSearchInput" type="search" placeholder="Buscar serie a la carta..." autocomplete="off" />
               <button type="submit" class="btn btn-primary">Buscar</button>
             </form>
           </div>
 
           <div class="vod-filters-row">
-            <button type="button" class="pill active" data-vodmode-series="fast_es">📺 Series 24/7 ES</button>
-            <button type="button" class="pill" data-vodmode-series="fast_global">🌎 Series Global</button>
-            <button type="button" class="pill" data-vodmode-series="vod">📼 Clásicas (VOD)</button>
-            <button id="seriesYearBtn" class="menu-trigger compact hidden" type="button" aria-expanded="false">
+            <button id="seriesYearBtn" class="menu-trigger compact" type="button" aria-expanded="false">
               <span id="seriesYearLabel">Año: Todos</span> ▾
             </button>
             <button id="seriesSortBtn" class="menu-trigger compact" type="button" aria-expanded="false">
-              <span id="seriesSortLabel">Más recientes</span> ▾
+              <span id="seriesSortLabel">Más populares</span> ▾
             </button>
-            <button id="seriesArchiveToggle" class="pill active hidden" type="button">Clásicos Archive: ON</button>
-            <button id="seriesLoadMore" class="btn btn-soft hidden" type="button">Cargar más</button>
+            <button id="seriesArchiveToggle" class="pill active" type="button">Archive: ON</button>
+            <button id="seriesLoadMore" class="btn btn-soft" type="button">Cargar más</button>
           </div>
 
           <div id="seriesYearPanel" class="collapsible-panel vod-panel hidden">
@@ -252,22 +286,22 @@
         <div id="seriesGrid" class="media-grid"></div>
       </main>
 
-      <!-- VIEW: KIDS / ANIMATION (Anime e Infantil 24/7 Español + Global + VOD) -->
+      <!-- VIEW: KIDS / ANIMATION (100% A la carta VOD) -->
       <main id="view-kids" class="view">
         <div class="vod-top-bar">
           <div class="vod-title-row">
-            <h1 class="section-title">Animación y Anime</h1>
+            <div>
+              <h1 class="section-title">Animación</h1>
+              <p class="section-sub">A la carta (VOD) · Películas animadas HD y cortos clásicos con pausa</p>
+            </div>
             <form id="kidsSearchForm" class="inline-search-form">
-              <input id="kidsSearchInput" type="search" placeholder="Buscar anime, infantil o cortos..." autocomplete="off" />
+              <input id="kidsSearchInput" type="search" placeholder="Buscar animación a la carta..." autocomplete="off" />
               <button type="submit" class="btn btn-primary">Buscar</button>
             </form>
           </div>
           <div class="vod-filters-row">
-            <button type="button" class="pill active" data-vodmode-kids="fast_es">📺 Anime / Kids ES</button>
-            <button type="button" class="pill" data-vodmode-kids="fast_global">🌎 Global 24/7</button>
-            <button type="button" class="pill" data-vodmode-kids="vod">🎬 Cortos (VOD)</button>
-            <button id="kidsArchiveToggle" class="pill active hidden" type="button">Clásicos Archive: ON</button>
-            <button id="kidsLoadMore" class="btn btn-soft hidden" type="button">Cargar más</button>
+            <button id="kidsArchiveToggle" class="pill active" type="button">Archive: ON</button>
+            <button id="kidsLoadMore" class="btn btn-soft" type="button">Cargar más</button>
           </div>
         </div>
         <div id="kidsGrid" class="media-grid"></div>
@@ -427,9 +461,9 @@
       <!-- Mobile Bottom Navigation Bar (Clean 5-tap layout — zero cramped buttons!) -->
       <nav class="mobile-bottom-nav mobile-only" aria-label="Navegación móvil">
         <button class="mb-item active" data-view="live" type="button"><span>📺</span><small>TV</small></button>
+        <button class="mb-item" data-view="live247" type="button"><span>🕒</span><small>24/7</small></button>
         <button class="mb-item" data-view="movies" type="button"><span>🎬</span><small>Pelis</small></button>
         <button class="mb-item" data-view="series" type="button"><span>🎞️</span><small>Series</small></button>
-        <button class="mb-item" data-view="sources" type="button"><span>🧩</span><small>Listas</small></button>
         <button class="mb-item" id="mobileBottomMoreBtn" type="button"><span>☰</span><small>Más</small></button>
       </nav>
     </div>

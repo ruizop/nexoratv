@@ -10,13 +10,82 @@ const FORMAT_RANK = ['h.264 hd', 'h.264', 'mpeg4', '512kb mpeg4'];
 
 const PLAYABLE = 'format:("h.264" OR "MPEG4" OR "512Kb MPEG4" OR "h.264 HD" OR "WebM")';
 const MOVIES_FILTER = 'mediatype:(movies) AND ' + PLAYABLE;
-const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx)';
+const NOT_ADULT = 'NOT subject:(sex OR sexy OR erotic OR erotica OR nudity OR nudist OR nude OR adult OR porn OR exploitation OR xxx OR sexuellement) AND NOT title:(sex OR sexy OR erotic OR nude OR nudist OR porn OR xxx OR sexuellement)';
 
 const BASE_COLLECTIONS = {
   movies: 'collection:(feature_films)',
   series: 'collection:(classic_tv)',
   kids: 'collection:(animationandcartoons)',
 };
+
+export const VOD_GENRES = {
+  featured: { label: '⭐ Destacadas', query: '' },
+  spanish: { label: '🇪🇸 En Español', query: 'AND (language:(spa OR Spanish) OR title:(español OR espanol OR spanish OR castellano OR latino))' },
+  action: { label: '🔥 Acción / Sci-Fi', query: 'AND subject:(action OR sci-fi OR "science fiction" OR adventure OR western)' },
+  horror: { label: '👻 Terror / Suspenso', query: 'AND subject:(horror OR thriller OR mystery OR noir)' },
+  comedy: { label: '😂 Comedia', query: 'AND subject:(comedy OR romance OR family)' },
+};
+
+// Películas y cortos modernos HD de licencia abierta verificados en archive.org (con carátula vertical real 2:3)
+export const CURATED_OPEN_MOVIES = [
+  {
+    id: 'Tears-of-Steel',
+    title: 'Tears of Steel (HD)',
+    year: '2012',
+    kind: 'movies',
+    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Tos-poster.png/500px-Tos-poster.png',
+    overview: 'Ciencia ficción futurista en Ámsterdam donde un grupo de guerreros y científicos intenta revertir un evento que liberó robots destructivos.',
+    originName: 'Cine HD · A la carta',
+  },
+  {
+    id: 'Sintel',
+    title: 'Sintel (Fantasía HD)',
+    year: '2010',
+    kind: 'movies',
+    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/500px-Sintel_poster.jpg',
+    overview: 'Una joven guerrera emprende un viaje peligroso en busca de un pequeño dragón que rescató y perdió.',
+    originName: 'Cine HD · A la carta',
+  },
+  {
+    id: 'CosmosLaundromatFirstCycle',
+    title: 'Cosmos Laundromat (HD)',
+    year: '2015',
+    kind: 'movies',
+    poster: 'https://archive.org/services/img/CosmosLaundromatFirstCycle',
+    overview: 'En una isla solitaria, una oveja conoce a un misterioso vendedor que le ofrece vivir infinitas vidas alternativas.',
+    originName: 'Cine HD · A la carta',
+  },
+];
+
+export const CURATED_OPEN_KIDS = [
+  {
+    id: 'BigBuckBunnyFULLHD60FPS',
+    title: 'Big Buck Bunny (Full HD 60fps)',
+    year: '2008',
+    kind: 'kids',
+    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/500px-Big_buck_bunny_poster_big.jpg',
+    overview: 'Un conejo gigante y bonachón decide darles una lección divertida a tres roedores traviesos del bosque.',
+    originName: 'Animación HD · A la carta',
+  },
+  {
+    id: 'Sintel',
+    title: 'Sintel (Fantasía Animada HD)',
+    year: '2010',
+    kind: 'kids',
+    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/500px-Sintel_poster.jpg',
+    overview: 'Aventura animada de fantasía sobre una joven y su pequeño dragón.',
+    originName: 'Animación HD · A la carta',
+  },
+  {
+    id: 'CosmosLaundromatFirstCycle',
+    title: 'Cosmos Laundromat (Animación HD)',
+    year: '2015',
+    kind: 'kids',
+    poster: 'https://archive.org/services/img/CosmosLaundromatFirstCycle',
+    overview: 'Aventura surrealista de animación 3D de Blender Studio.',
+    originName: 'Animación HD · A la carta',
+  },
+];
 
 export const YEAR_FILTERS = {
   all: { label: 'Todos los años', query: '' },
@@ -65,16 +134,17 @@ function toCard(doc, kind) {
     kind,
     imdbId: KNOWN_IMDB[id] || null,
     poster: `${BASE}/services/img/${encodeURIComponent(id)}`,
-    overview: desc ? desc.slice(0, 320) : 'Disponible en Internet Archive.',
-    sourceTag: 'Archive',
+    overview: desc ? desc.slice(0, 320) : 'Disponible a la carta en Internet Archive.',
+    sourceTag: 'A la carta',
   };
 }
 
-export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'popular' } = {}) {
+export async function fetchArchiveCollection(kind = 'movies', page = 1, rows = 24, { year = 'all', sort = 'popular', genre = 'featured' } = {}) {
   const col = BASE_COLLECTIONS[kind] || BASE_COLLECTIONS.movies;
   let yearClause = (YEAR_FILTERS[year] && YEAR_FILTERS[year].query) || '';
   if (!yearClause && sort === 'newest') yearClause = 'AND year:[1920 TO 2026]';
-  const query = `${col} AND ${MOVIES_FILTER} ${yearClause} AND ${NOT_ADULT}`.trim();
+  const genreClause = kind === 'movies' && VOD_GENRES[genre] ? VOD_GENRES[genre].query : '';
+  const query = `${col} AND ${MOVIES_FILTER} ${genreClause} ${yearClause} AND ${NOT_ADULT}`.trim();
   const sortExpr = sort === 'newest' ? 'year desc' : sort === 'added' ? 'addeddate desc' : 'downloads desc';
 
   const res = await fetch(advancedUrl(query, rows, page, sortExpr));
