@@ -2,3 +2,8 @@
 node_modules/
 .vercel/
 *.log
+dist-tizen/
+dist-installers/
+android/.gradle/
+android/app/build/
+android/local.properties

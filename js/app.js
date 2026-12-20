@@ -19,6 +19,8 @@ import {
 import { fetchXtreamLivePlaylist, fetchXtreamVod } from './xtream.js';
 import { fetchArchiveCollection, searchArchive, resolveArchiveItem, YEAR_FILTERS } from './archive.js';
 import { fetchAllCommunityPlugins, PLUGIN_CATEGORIES } from './plugins.js';
+import { fetchRadioStations } from './radio.js';
+import { fetchThemeFromPluginRepo, applyCustomPluginTheme, clearCustomPluginTheme } from './themes.js';
 import { getEnhancedPosterUrl, getPosterProConfig, savePosterProConfig } from './poster-pro.js';
 import { playLiveStream, destroyLivePlayer, playVodVideo } from './player.js';
 
@@ -35,9 +37,13 @@ const state = {
   search: '',
   // Persisted TV lists (IndexedDB)
   savedLists: new Map(),
-  // All 244 community plugins (including +18)
+  // Live health check map (data/health.json)
+  aliveUrls: new Set(),
+  deadUrls: new Set(),
+  // All community plugins (including +18, Themes, Radio)
   communityPlugins: [],
   activePluginIds: new Set(),
+  customTheme: null,
   pluginsLoaded: false,
   pluginsCat: 'all',
   pluginsSearch: '',
@@ -45,12 +51,19 @@ const state = {
   // Live TV filters
   sourceFilter: 'all',
   categoryFilter: 'Todas',
+  onlyAlive: false,
   onlyFavs: false,
   onlyHd: false,
   sortAz: false,
   filteredChannels: [],
   currentChannel: null,
+  lastChannel: null,
   forceProxy: false,
+  // Radio state
+  radioCountry: 'CL',
+  radioQuery: '',
+  radioStations: [],
+  currentRadio: null,
   // Sources view tabs
   srcTab: 'tv',
   listRegionFilter: 'Todas',
@@ -75,6 +88,7 @@ const state = {
   progressMap: {},
   currentVod: null,
   pendingConfirmAction: null,
+  deferredInstallPrompt: null,
 };
 
 // ---- Helpers ----
@@ -115,11 +129,22 @@ function downloadFile(filename, content, mime = 'text/plain;charset=utf-8') {
   URL.revokeObjectURL(url);
 }
 
-function applyTheme(name) {
+function syncCustomThemeBtn() {
+  const btn = document.getElementById('resetPluginThemeBtn');
+  if (btn) btn.classList.toggle('hidden', !state.customTheme);
+}
+
+function applyTheme(name, clearCustom = true) {
+  if (clearCustom) {
+    clearCustomPluginTheme();
+    state.customTheme = null;
+    setMeta('customTheme', null).catch(() => {});
+    syncCustomThemeBtn();
+  }
   document.documentElement.setAttribute('data-theme', name);
   try { localStorage.setItem(THEME_KEY, name); } catch (_) {}
   document.querySelectorAll('[data-theme-pick]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.themePick === name);
+    b.classList.toggle('active', b.dataset.themePick === name && !state.customTheme);
   });
 }
 
@@ -305,10 +330,11 @@ function renderLiveFilterControls() {
     });
   });
 
+  document.getElementById('chipOnlyAlive').classList.toggle('active', state.onlyAlive);
   document.getElementById('chipOnlyFavs').classList.toggle('active', state.onlyFavs);
   document.getElementById('chipOnlyHd').classList.toggle('active', state.onlyHd);
   document.getElementById('chipSortAz').classList.toggle('active', state.sortAz);
-  const anyQuick = state.onlyFavs || state.onlyHd || state.sortAz;
+  const anyQuick = state.onlyAlive || state.onlyFavs || state.onlyHd || state.sortAz;
   document.getElementById('toggleFilterDrawerBtn').classList.toggle('active', anyQuick);
 }
 
@@ -325,6 +351,7 @@ function renderChannels() {
 
   let list = basePool.filter((ch) => {
     if (state.categoryFilter !== 'Todas' && (ch.group || 'General') !== state.categoryFilter) return false;
+    if (state.onlyAlive && !state.aliveUrls.has(ch.url)) return false;
     if (state.onlyFavs && !favUrls.has(ch.url)) return false;
     if (state.onlyHd && !ch.hd && !/\b(1080p|720p|4k|hd)\b/i.test(ch.rawName || ch.name || '')) return false;
     if (!q) return true;
@@ -333,6 +360,10 @@ function renderChannels() {
 
   if (state.sortAz) {
     list = [...list].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es'));
+  } else if (state.aliveUrls.size > 0) {
+    // Priorizar canales verificados en línea 🟢 arriba y caídos al final
+    const score = (c) => (state.aliveUrls.has(c.url) ? 0 : state.deadUrls.has(c.url) ? 2 : 1);
+    list = [...list].sort((a, b) => score(a) - score(b));
   }
 
   state.filteredChannels = list;
@@ -351,13 +382,14 @@ function renderChannels() {
     .slice(0, 400)
     .map((ch, idx) => {
       const isPlaying = state.currentChannel && state.currentChannel.url === ch.url;
+      const isAlive = state.aliveUrls.has(ch.url);
       const initials = (ch.name || 'TV').slice(0, 2).toUpperCase();
       return `
         <button type="button" class="channel-row ${isPlaying ? 'playing' : ''}" data-ch-idx="${idx}" role="option" aria-selected="${isPlaying}">
           <span class="ch-num">${idx + 1}</span>
           <span class="ch-logo">${ch.logo ? `<img src="${escapeAttr(ch.logo)}" alt="" loading="lazy" onerror="this.remove()">` : escapeHtml(initials)}</span>
           <span class="ch-info">
-            <div class="ch-name">${escapeHtml(ch.name)}</div>
+            <div class="ch-name">${isAlive ? '<span class="ch-alive" title="Verificado en línea"></span>' : ''}${escapeHtml(ch.name)}</div>
             <div class="ch-group">${escapeHtml(ch.group || 'General')}${state.sourceFilter === 'all' && getActiveLists().length > 1 ? ` · ${escapeHtml(ch.source || '')}` : ''}</div>
           </span>
           ${isPlaying ? '<span class="ch-badge">VIVO</span>' : ''}
@@ -376,18 +408,26 @@ function renderChannels() {
 
 function selectChannel(ch) {
   state.currentChannel = ch;
+  state.lastChannel = ch;
+  setMeta('lastChannel', ch).catch(() => {});
   renderChannels();
+
+  // Pausar radio si estaba sonando
+  const radioAudio = document.getElementById('radioAudio');
+  if (radioAudio && !radioAudio.paused) radioAudio.pause();
 
   const video = document.getElementById('liveVideo');
   const overlay = document.getElementById('liveOverlay');
   const titleEl = document.getElementById('npTitle');
   const metaEl = document.getElementById('npMeta');
   const dot = document.getElementById('liveIndicator');
+  const skipBtn = document.getElementById('skipNextOverlayBtn');
 
   overlay.classList.remove('hidden');
   document.getElementById('liveOverlayTitle').textContent = `Conectando con ${ch.name}...`;
   document.getElementById('liveOverlaySub').textContent = `${ch.group || 'General'} · ${ch.source || 'TV en Vivo'}`;
   document.getElementById('playFirstChannelBtn').classList.add('hidden');
+  if (skipBtn) skipBtn.classList.add('hidden');
 
   titleEl.textContent = ch.name;
   metaEl.textContent = `${ch.group || 'General'} · Conectando...`;
@@ -410,7 +450,8 @@ function selectChannel(ch) {
       overlay.classList.remove('hidden');
       document.getElementById('liveOverlayTitle').textContent = ch.name;
       document.getElementById('liveOverlaySub').textContent = msg;
-      metaEl.textContent = 'Señal fuera de línea — prueba otro canal';
+      if (skipBtn) skipBtn.classList.remove('hidden');
+      metaEl.textContent = 'Señal fuera de línea — pulsa Siguiente canal';
     },
   });
 }
@@ -595,6 +636,9 @@ function requestToggleCommunityPlugin(plugin) {
       onConfirm: async () => {
         state.activePluginIds.delete(plugin.id);
         await setMeta('activePluginIds', [...state.activePluginIds]);
+        if (plugin.webType === 'theme' && state.customTheme?.address === plugin.address) {
+          applyTheme('crimson', true);
+        }
         updateActiveBadges();
         renderAllPluginsPanel();
         showToast(`${plugin.name} desactivado.`);
@@ -603,20 +647,44 @@ function requestToggleCommunityPlugin(plugin) {
     return;
   }
 
+  const webHint =
+    plugin.webType === 'theme'
+      ? ' Este tema se aplicará en vivo a toda la interfaz de nexoratv.'
+      : plugin.webType === 'radio'
+      ? ' Habilita miles de radios chilenas y mundiales en la pestaña Radio.'
+      : plugin.webReady
+      ? ' Compatible directo en el navegador.'
+      : ' Nota: este plugin está pensado principalmente para la app Android; aquí quedará guardado en tu lista.';
+
   openConfirmModal({
-    badge: plugin.adult ? '🔞 Confirmación +18' : 'Activar plugin',
+    badge: plugin.adult ? '🔞 Confirmación +18' : plugin.webReady ? 'Activar plugin (Web ✓)' : 'Activar plugin',
     title: plugin.adult ? `¿Confirmas que eres mayor de 18 años para activar ${plugin.name}?` : `¿Activar ${plugin.name}?`,
     body: plugin.adult
-      ? `Este plugin (${plugin.address}) contiene contenido exclusivo para adultos (+18). Al confirmar declaras ser mayor de edad y se guardará como activo en tu dispositivo.`
-      : `${plugin.description || 'Plugin comunitario'} (${plugin.address}). Al confirmar se activará y quedará guardado en tu lista.`,
-    confirmText: plugin.adult ? '🔞 Sí, soy +18 y activar' : '✓ Sí, activar y guardar',
+      ? `Este plugin (${plugin.address}) contiene contenido exclusivo para adultos (+18). Al confirmar declaras ser mayor de edad y se guardará como activo.`
+      : `${plugin.description || 'Plugin comunitario'} (${plugin.address}).${webHint}`,
+    confirmText: plugin.adult ? '🔞 Sí, soy +18 y activar' : plugin.webType === 'theme' ? '🎨 Sí, activar y aplicar tema' : '✓ Sí, activar y guardar',
     isDanger: plugin.adult,
     onConfirm: async () => {
       state.activePluginIds.add(plugin.id);
       await setMeta('activePluginIds', [...state.activePluginIds]);
+      if (plugin.webType === 'theme') {
+        try {
+          const themeObj = await fetchThemeFromPluginRepo(plugin.address);
+          state.customTheme = themeObj;
+          applyCustomPluginTheme(themeObj);
+          await setMeta('customTheme', themeObj);
+          syncCustomThemeBtn();
+          showToast(`🎨 Tema "${themeObj.name}" aplicado en vivo.`);
+        } catch (err) {
+          showToast(`Plugin guardado, pero no se pudo leer su tema: ${err.message}`);
+        }
+      } else if (plugin.webType === 'radio') {
+        showToast(`📻 ${plugin.name} activado — abre la pestaña Radio.`);
+      } else {
+        showToast(`✓ ${plugin.name} activado y guardado.`);
+      }
       updateActiveBadges();
       renderAllPluginsPanel();
-      showToast(`✓ ${plugin.name} activado y guardado.`);
     },
   });
 }
@@ -640,14 +708,16 @@ function renderAllPluginsPanel() {
 
   const q = (state.pluginsSearch || state.search).trim().toLowerCase();
   const filtered = state.communityPlugins.filter((p) => {
+    if (state.pluginsCat === 'web' && !p.webReady) return false;
     if (state.pluginsCat === 'active' && !state.activePluginIds.has(p.id)) return false;
-    if (state.pluginsCat !== 'all' && state.pluginsCat !== 'active' && !p.categories.includes(state.pluginsCat)) return false;
+    if (state.pluginsCat !== 'all' && state.pluginsCat !== 'active' && state.pluginsCat !== 'web' && !p.categories.includes(state.pluginsCat)) return false;
     if (!q) return true;
     return `${p.name} ${p.address} ${p.description} ${p.categories.join(' ')}`.toLowerCase().includes(q);
   });
 
+  const webCount = state.communityPlugins.filter((p) => p.webReady).length;
   document.getElementById('pluginsStatsText').textContent =
-    `${filtered.length} de ${state.communityPlugins.length} plugins · ${state.activePluginIds.size} activos`;
+    `${filtered.length} de ${state.communityPlugins.length} plugins · ${webCount} Web ✓ · ${state.activePluginIds.size} activos`;
 
   const grid = document.getElementById('allPluginsGrid');
   if (!filtered.length) {
@@ -660,10 +730,13 @@ function renderAllPluginsPanel() {
   grid.innerHTML = slice
     .map((p) => {
       const on = state.activePluginIds.has(p.id);
-      const tags = p.categories
-        .slice(0, 3)
-        .map((c) => `<span class="tag ${c === 'adult' ? 'adult' : ''}">${c === 'adult' ? '🔞 +18' : PLUGIN_CATEGORIES[c] || c}</span>`)
-        .join('');
+      const webTag = p.webReady ? '<span class="tag web">Web ✓</span>' : '<span class="tag">Solo app</span>';
+      const tags =
+        webTag +
+        p.categories
+          .slice(0, 2)
+          .map((c) => `<span class="tag ${c === 'adult' ? 'adult' : ''}">${c === 'adult' ? '🔞 +18' : PLUGIN_CATEGORIES[c] || c}</span>`)
+          .join('');
       return `
         <div class="plugin-card ${on ? 'active' : ''}">
           <div>
@@ -676,7 +749,7 @@ function renderAllPluginsPanel() {
                 <div class="plugin-addr">${escapeHtml(p.address)} · v${escapeHtml(p.version)}</div>
               </div>
               <button type="button" class="btn ${on ? 'btn-soft' : 'btn-save'}" data-toggle-plg="${escapeAttr(p.id)}">
-                ${on ? 'Desactivar' : 'Activar'}
+                ${on ? 'Desactivar' : p.webType === 'theme' ? 'Aplicar' : 'Activar'}
               </button>
             </div>
             <p class="plugin-desc" style="margin-top:7px">${escapeHtml(p.description || 'Plugin compatible con nexoratv.')}</p>
@@ -1130,6 +1203,84 @@ function renderFavorites() {
   });
 }
 
+// ---- RADIO EN VIVO (Chile, Latam y Mundo vía Radio Browser) ----
+async function loadRadioView() {
+  const grid = document.getElementById('radioGrid');
+  grid.innerHTML = '<div class="empty-state">Cargando emisoras en vivo...</div>';
+  try {
+    state.radioStations = await fetchRadioStations({ country: state.radioCountry, query: state.radioQuery, limit: 60 });
+    renderRadioGrid();
+  } catch (err) {
+    grid.innerHTML = `<div class="empty-state">No se pudo cargar Radio Browser: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function renderRadioGrid() {
+  const grid = document.getElementById('radioGrid');
+  const q = (state.radioQuery || state.search || '').trim().toLowerCase();
+  const list = q
+    ? state.radioStations.filter((s) => `${s.name} ${s.tags} ${s.country}`.toLowerCase().includes(q))
+    : state.radioStations;
+
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty-state">No se encontraron emisoras. Prueba buscar otro nombre o país.</div>';
+    return;
+  }
+
+  grid.innerHTML = list
+    .map((s, idx) => {
+      const playing = state.currentRadio && state.currentRadio.url === s.url;
+      return `
+        <div class="plugin-card ${playing ? 'active' : ''}">
+          <div class="plugin-top">
+            <div>
+              <div class="plugin-name">${escapeHtml(s.name)} ${playing ? '<span class="status-pill">Al aire</span>' : ''}</div>
+              <div class="plugin-addr">${escapeHtml(s.country || state.radioCountry)}${s.bitrate ? ` · ${s.bitrate} kbps` : ''}</div>
+            </div>
+            <button type="button" class="btn ${playing ? 'btn-soft' : 'btn-primary'}" data-play-radio="${idx}">${playing ? '⏸' : '▶ Escuchar'}</button>
+          </div>
+          ${s.tags ? `<p class="plugin-desc">${escapeHtml(s.tags)}</p>` : ''}
+        </div>
+      `;
+    })
+    .join('');
+
+  grid.querySelectorAll('[data-play-radio]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const station = list[Number(b.dataset.playRadio)];
+      if (station) playRadioStation(station);
+    });
+  });
+}
+
+function playRadioStation(station) {
+  destroyLivePlayer(document.getElementById('liveVideo'));
+  const bar = document.getElementById('radioPlayerBar');
+  const audio = document.getElementById('radioAudio');
+  if (state.currentRadio && state.currentRadio.url === station.url && !audio.paused) {
+    audio.pause();
+    return;
+  }
+  state.currentRadio = station;
+  bar.classList.remove('hidden');
+  document.getElementById('radioNowTitle').textContent = station.name;
+  document.getElementById('radioNowMeta').textContent = `${station.country || 'En vivo'}${station.tags ? ' · ' + station.tags : ''}`;
+  audio.src = station.url;
+  audio.play().catch(() => showToast('Pulsa Play en la barra de audio para iniciar la radio.'));
+  renderRadioGrid();
+}
+
+async function loadHealthData() {
+  try {
+    const res = await fetch('./data/health.json', { cache: 'no-cache' });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.aliveUrls = new Set(Array.isArray(data.alive) ? data.alive : []);
+    state.deadUrls = new Set(Array.isArray(data.dead) ? data.dead : []);
+    if (state.view === 'live') renderChannels();
+  } catch (_) {}
+}
+
 // ---- NAVIGATION (Synced across Desktop Sidebar + Mobile Bottom Nav + Mobile Drawer) ----
 function switchView(view) {
   state.view = view;
@@ -1154,6 +1305,7 @@ function switchView(view) {
     if (!state.series.length) loadVodSection('series');
   }
   if (view === 'kids' && !state.kids.length) loadVodSection('kids');
+  if (view === 'radio' && !state.radioStations.length) loadRadioView();
   if (view === 'favorites') renderFavorites();
   if (view === 'sources') {
     renderSourcesView();
@@ -1165,20 +1317,37 @@ function switchView(view) {
 async function init() {
   startClock();
 
+  // Registrar Service Worker para PWA instalable
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.deferredInstallPrompt = e;
+    const btn = document.getElementById('installPwaBtn');
+    if (btn) btn.classList.remove('hidden');
+  });
+
   const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch (_) { return null; } })();
-  if (savedTheme) applyTheme(savedTheme);
+  if (savedTheme) applyTheme(savedTheme, false);
   document.querySelectorAll('[data-theme-pick]').forEach((b) => {
-    b.addEventListener('click', () => applyTheme(b.dataset.themePick));
+    b.addEventListener('click', () => applyTheme(b.dataset.themePick, true));
+  });
+  document.getElementById('resetPluginThemeBtn').addEventListener('click', () => {
+    applyTheme('crimson', true);
+    showToast('Volviste al tema clásico de nexoratv.');
   });
 
   // Restore saved state from IndexedDB
-  const [storedPlaylists, savedPluginIds, savedArchiveEnabled, favs, favMedia, progressMap] = await Promise.all([
+  const [storedPlaylists, savedPluginIds, savedArchiveEnabled, favs, favMedia, progressMap, savedLastCh, savedCustomTheme] = await Promise.all([
     getAllPlaylists(),
     getMeta('activePluginIds', []),
     getMeta('archiveEnabled', true),
     getMeta('favorites', []),
     getMeta('favMedia', []),
     getMeta('progressMap', {}),
+    getMeta('lastChannel', null),
+    getMeta('customTheme', null),
   ]);
 
   state.activePluginIds = new Set(Array.isArray(savedPluginIds) ? savedPluginIds : []);
@@ -1186,6 +1355,13 @@ async function init() {
   state.favChannels = Array.isArray(favs) ? favs : [];
   state.favMedia = Array.isArray(favMedia) ? favMedia : [];
   state.progressMap = progressMap && typeof progressMap === 'object' ? progressMap : {};
+  state.lastChannel = savedLastCh;
+
+  if (savedCustomTheme && savedCustomTheme.colors) {
+    state.customTheme = savedCustomTheme;
+    applyCustomPluginTheme(savedCustomTheme);
+    syncCustomThemeBtn();
+  }
 
   for (const pl of storedPlaylists) {
     if (!pl || !pl.id) continue;
@@ -1217,10 +1393,18 @@ async function init() {
     await setMeta('initializedV2', true);
   }
 
+  // Cargar verificación diaria de canales vivos (data/health.json)
+  loadHealthData();
+
   syncArchiveToggleButtons();
   updateActiveBadges();
   renderLiveFilterControls();
   renderChannels();
+
+  // Mostrar botón de retomar último canal si existe
+  if (state.lastChannel && state.lastChannel.name) {
+    document.getElementById('playFirstChannelBtn').textContent = `▶ Retomar: ${state.lastChannel.name}`;
+  }
 
   // Mobile Drawer controls
   document.getElementById('openMobileMenuBtn').addEventListener('click', openMobileDrawer);
@@ -1239,7 +1423,16 @@ async function init() {
   document.getElementById('saveStateTopBtn').addEventListener('click', () => persistAllState(true));
   document.getElementById('saveListsBtn').addEventListener('click', () => persistAllState(true));
 
-  // Live TV Collapsible Menu Triggers (Touch + TV D-pad!)
+  // PWA Install button
+  document.getElementById('installPwaBtn').addEventListener('click', async () => {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice;
+    state.deferredInstallPrompt = null;
+    document.getElementById('installPwaBtn').classList.add('hidden');
+  });
+
+  // Live TV Collapsible Menu Triggers
   const livePanels = ['liveSourcePanel', 'liveCatPanel', 'filterDrawer'];
   document.getElementById('liveSourceMenuBtn').addEventListener('click', () =>
     toggleCollapsible('liveSourcePanel', 'liveSourceMenuBtn', livePanels)
@@ -1251,6 +1444,11 @@ async function init() {
     toggleCollapsible('filterDrawer', 'toggleFilterDrawerBtn', livePanels)
   );
 
+  document.getElementById('chipOnlyAlive').addEventListener('click', () => {
+    state.onlyAlive = !state.onlyAlive;
+    renderLiveFilterControls();
+    renderChannels();
+  });
   document.getElementById('chipOnlyFavs').addEventListener('click', () => {
     state.onlyFavs = !state.onlyFavs;
     renderLiveFilterControls();
@@ -1269,6 +1467,7 @@ async function init() {
   document.getElementById('chipResetFilters').addEventListener('click', () => {
     state.sourceFilter = 'all';
     state.categoryFilter = 'Todas';
+    state.onlyAlive = false;
     state.onlyFavs = false;
     state.onlyHd = false;
     state.sortAz = false;
@@ -1281,12 +1480,29 @@ async function init() {
     for (const l of getActiveLists()) await refreshListSafe(l.id);
   });
 
-  // Live player controls
+  // Live player controls (Resume last, Next on error, Mute, PiP, Fullscreen)
   document.getElementById('playFirstChannelBtn').addEventListener('click', () => {
-    if (state.filteredChannels.length) selectChannel(state.filteredChannels[0]);
+    if (state.lastChannel && state.lastChannel.url) selectChannel(state.lastChannel);
+    else if (state.filteredChannels.length) selectChannel(state.filteredChannels[0]);
   });
+  document.getElementById('skipNextOverlayBtn').addEventListener('click', () => zapChannel(1));
   document.getElementById('prevChannelBtn').addEventListener('click', () => zapChannel(-1));
   document.getElementById('nextChannelBtn').addEventListener('click', () => zapChannel(1));
+  document.getElementById('muteLiveBtn').addEventListener('click', () => {
+    const v = document.getElementById('liveVideo');
+    v.muted = !v.muted;
+    document.getElementById('muteLiveBtn').textContent = v.muted ? '🔇' : '🔊';
+  });
+  document.getElementById('pipLiveBtn').addEventListener('click', async () => {
+    const v = document.getElementById('liveVideo');
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (v.requestPictureInPicture) await v.requestPictureInPicture();
+      else showToast('Picture-in-Picture no disponible en este navegador.');
+    } catch (_) {
+      showToast('Reproduce primero un canal para usar ventana flotante.');
+    }
+  });
   document.getElementById('favChannelBtn').addEventListener('click', toggleFavChannel);
   document.getElementById('proxyToggleBtn').addEventListener('click', () => {
     state.forceProxy = !state.forceProxy;
@@ -1297,6 +1513,22 @@ async function init() {
     const box = document.getElementById('livePlayerBox');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else box.requestFullscreen && box.requestFullscreen().catch(() => {});
+  });
+
+  // Radio controls
+  document.querySelectorAll('[data-rcountry]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.radioCountry = b.dataset.rcountry;
+      state.radioQuery = '';
+      document.getElementById('radioSearchInput').value = '';
+      document.querySelectorAll('[data-rcountry]').forEach((x) => x.classList.toggle('active', x === b));
+      loadRadioView();
+    });
+  });
+  document.getElementById('radioSearchForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.radioQuery = document.getElementById('radioSearchInput').value.trim();
+    loadRadioView();
   });
 
   // Sources 3-tab switcher & Plugins Search

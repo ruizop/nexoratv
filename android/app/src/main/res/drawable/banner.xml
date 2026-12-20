@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp" android:height="90dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#0B1320" android:pathData="M0,0H320V180H0Z"/>
+    <group android:translateX="128" android:translateY="34">
+        <path android:fillColor="#18bade" android:pathData="M2 51V12q0-8 8-8h9v40q0 7-8 7z"/>
+        <path android:fillColor="#39f3ce" android:pathData="M45 52V12q0-8 8-8h9v40q0 8-8 8z"/>
+        <path android:fillColor="#19e4c4" android:pathData="M2 12q0-8 8-8h9l43 40q0 8-8 8h-9z"/>
+        <path android:fillColor="#0d86b3" android:pathData="M2 12l17 16v8z"/>
+        <path android:fillColor="#13bdb0" android:pathData="M45 28v-8l17 24z"/>
+    </group>
+    <group android:translateX="43" android:translateY="106" android:scaleX=".9" android:scaleY=".9">
+        <path android:fillColor="#FFFFFF" android:pathData="
+            M0,32V0H6L21,21V0H28V32H22L7,11V32Z
+            M35,0H58V6H42V13H56V19H42V26H58V32H35Z
+            M61,0H69L76,11L83,0H91L80,16L91,32H83L76,21L69,32H61L72,16Z
+            M108,-1A17,17 0,1 0,108,33A17,17 0,1 0,108,-1Z
+            M108,6A10,10 0,1 1,108,26A10,10 0,1 1,108,6Z
+            M130,32V0H145C158,0 161,16 150,20L158,32H150L143,21H137V32Z
+            M137,6V15H144C151,15 151,6 144,6Z
+            M159,32L172,0H179L192,32H184L182,26H169L167,32Z
+            M171,20H180L175.5,8Z"/>
+        <path android:fillColor="#42E9C3" android:pathData="
+            M201,0H227V6H218V32H210V6H201Z
+            M229,0H237L245,23L253,0H260L248,32H241Z"/>
+    </group>
+</vector>

@@ -1,0 +1,62 @@
+name: Build Installers (Android TV APK + Samsung Tizen WGT + Web)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'tizen/**'
+      - 'scripts/build-tizen.mjs'
+      - 'index.html'
+      - 'js/**'
+      - 'css/**'
+      - '.github/workflows/build-installers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build Samsung Tizen WGT & Web Bundle
+        run: node scripts/build-tizen.mjs
+
+      - name: Build Android TV Box + Mobile APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist-installers/nexoratv-android-tv.apk
+
+      - name: Publish Installers to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist-installers/nexoratv-android-tv.apk \
+              dist-installers/nexoratv-tizen-unsigned.wgt \
+              dist-installers/nexoratv-web.zip \
+              --clobber
+          else
+            gh release create "$TAG" \
+              dist-installers/nexoratv-android-tv.apk \
+              dist-installers/nexoratv-tizen-unsigned.wgt \
+              dist-installers/nexoratv-web.zip \
+              --title "nexoratv — Instalables (Android TV Box APK · Samsung Tizen WGT · Web)" \
+              --notes "Instalables generados automáticamente:\n\n- **nexoratv-android-tv.apk**: para Android TV Box, Fire TV, Google TV y celulares Android.\n- **nexoratv-tizen-unsigned.wgt**: paquete base para Samsung Smart TV (para firmar e instalar desde Mac con tu certificado ejecuta \`bash scripts/install-samsung.sh <DESTINO> <PERFIL>\`).\n- **nexoratv-web.zip**: versión web estática completa."
+          fi
